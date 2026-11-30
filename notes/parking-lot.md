@@ -1,33 +1,46 @@
 # Parking lot
 
-One line per tangent. Friday slot: explore the best two.
+One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review days: work the top of "Weeks 11–12 polish" and confirm the "Probably drop" list.
 
 ## Open
 
-- Writing JSON safely: write to a temporary file, then rename, so a crash can't leave a half-written original. Why not append (`a`) to JSON?
-- `requests` in more depth: headers, authentication, POST, retries, paging. Building my own API is a separate topic for later.
-- Setting permissions from Python: `os.chmod(path, 0o755)`. Why the `0o` prefix? (Plain `755` would be read as decimal.) Try it on `hello.sh`.
-- Getting better at reading technical docs: the `requests` reference page was hard to use. Reference docs say what exists, tutorials say how to use it. Find good sources for each, and test any answer by experiment.
-- `git.autofetch` in VSCodium: is it on, and what does it change? (It updates `origin/main` in the background, but doesn't fix a divergence.)
-- Packet can't run in the background or start at login on Sway (no background portal for Flatpaks). Try starting it from the Sway config with an `exec` line; check the right command first.
-- Ideas from the old `sysinfo.sh` (retired `devops-journey-old` repo): a "top 3 memory users" section (`ps -eo pid,comm,%mem --sort=-%mem | head -n 4`) and a small `section()` helper for printing headings.
-- Limiting *who* can reach a published port (not just which address): Docker's rules skip the firewalld zones, so look at the `DOCKER-USER` chain, binding to a VPN address, and nginx `allow`/`deny`.
-- Safe remote access: SSH from a library, or Jellyfin from another house, without opening ports to everyone. Look at a private VPN (WireGuard or Tailscale), SSH keys only (no passwords, no root login), and a reverse proxy with HTTPS and a login.
-- Shallow vs deep healthchecks (27 Oct): shallow = "is the process alive and answering?"; deep = "can it do its real job, including its dependencies?" A deep `/health` would ping Redis and fail when Redis is down. Tradeoff: one Redis outage turns web `unhealthy` too.
-- `/health` must not count visits (27 Oct): the web healthcheck hits its own route, because `/` increments the counter every time Docker checks.
-- Friendlier 404 page in Flask (28 Oct): `@app.errorhandler(404)` can return a custom page, but it must still send status 404 so checks and clients see the real error.
-- Redis client timeout (29 Oct): `redis.Redis(..., socket_connect_timeout=2)` so a wrong host fails in 2 seconds instead of retrying slowly.
+### Week 9: Mon 30 Nov (namespaces day, spare time)
+
+- Disaster recovery for bootstrap (19 Nov): if the laptop dies, only bootstrap's local state is lost. Write the four `terraform import` commands (bucket, versioning, public access block, encryption) in the README. (23 Nov) Written in the README draft; test them once on the desktop with a copy of the state moved aside.
+- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
+- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
+- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`.
+- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in.
+- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
+
+### Week 9: Wed 2 Dec (Project 1 on kind)
+
+- Where do Kubernetes manifests live? (24 Nov) `pod.yaml` is in `~/dev/lab/k8s`. Decide before Project 3: a folder in `devops-journey`, or the Project 3 repo. (25 Nov) On the desktop: `~/Dev/lab/k8s/pod.yaml` and `deployment.yaml`.
+- Secrets in Git (26 Nov): a Secret's YAML is only base64, so it never goes in Git. What do teams use instead: SOPS, Sealed Secrets, or External Secrets pulling from AWS Secrets Manager? Pick one for Project 3.
+- Redis client timeout (29 Oct): `redis.Redis(..., socket_connect_timeout=2)` so a wrong host fails in 2 seconds instead of retrying slowly. (27 Nov) Now a real reason: with Redis stopped, `curl /` hung until curl gave up after 3 s while `/health` said "Working fine".
 - `.env.example` (29 Oct): commit one with the same keys and safe values, so a fresh clone works while the real `.env` stays ignored. (17 Nov) The README now tells a stranger to create `.env` and `secrets/api_key.txt` by hand; example files would replace those steps.
 - `sec()` (29 Oct): rename to `load_api_key`. It only runs under `if __name__ == "__main__"`, so a production server (Week 5) would skip it and never load the key.
 - Redis password (29 Oct): `requirepass` from a Compose secret, and a healthcheck that uses it (needs `CMD-SHELL`). Skipped as the stretch goal.
 - Secret file permissions (29 Oct): `chmod 600` on the host vs the container user (uid 10001) reading it. See Kubernetes secrets in Week 8.
 - `start_interval` (30 Oct): check the Compose docs for a faster check rate during `start_period`, so a slow starter goes healthy sooner. Then add a README to `pg-health` and decide whether it stays in `projects/` or moves to `docker-labs`.
+- `${REDIS_HOST:-redis}` (17 Nov): a default inside `compose.yaml`, so `.env` is optional for that line. `app.py`'s `.get("REDIS_HOST", "redis")` does not fall back when the variable is set but empty.
+
+### Week 9: Thu 3 Dec (Helm)
+
+- `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why.
+- Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm.
+- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`?
+
+### Weeks 11–12 polish: Project 1 and CI
+
+- Compose variables, hands-on (17 Nov): put the same variable in the shell, `.env`, `app.env` and `environment:` one at a time, predict which value reaches the container, then check with `docker compose config` and `docker compose exec app env`.
+- README sections 5 and 6 (17 Nov): security decisions (read-only, tmpfs `noexec`, `cap_drop: ALL`, `no-new-privileges`, memory and pid limits, healthchecks, `init`, port on `127.0.0.1`, Compose secret, commit-SHA tag, Trivy gate, SHA-pinned action, protected `main`) and what I learned. A second small PR.
+- Friendlier 404 page in Flask (28 Oct): `@app.errorhandler(404)` can return a custom page, but it must still send status 404 so checks and clients see the real error.
 - Make a step run even after a failure (2 Nov): `if: always()`, and what `continue-on-error: true` does.
 - Cache pip in the workflow (2 Nov): `setup-python` has a `cache: pip` option, so the install step is faster.
 - Better names (2 Nov): rename `simple-job` and `devops-journey-workflow` to what they do, and clean the `ls` and Python-version steps out of the workflow once I don't need them.
 - Test on more than one Python (2 Nov): a matrix, for example 3.12 and 3.14.
 - Renaming the job (3 Nov): when I give `simple-job` a better name, the ruleset must change in the same PR, or `main` gets stuck waiting for a check that never reports.
-- `push.autoSetupRemote` (3 Nov): a Git setting that makes plain `git push` create and link a new branch, so no `-u` is needed. Is it worth it, or is `-u` a better habit while I learn?
 - Other ruleset options (3 Nov): "require branches to be up to date before merging", requiring approvals (pointless alone), and "require linear history". What does each change, and which would a team turn on?
 - Merge button choices (3 Nov): merge commit vs squash vs rebase. How do they change the history `git log --graph` shows?
 - `paths:` filter for a workflow (3 Nov): run CI only when code changes, not for a notes-only PR. But a skipped required check can block the merge, so check how GitHub treats it. (5 Nov: now there's a reason, since every notes PR that merges to `main` rebuilds and pushes an image.)
@@ -36,67 +49,80 @@ One line per tangent. Friday slot: explore the best two.
 - Link the package to the repo (5 Nov): I used **Manage Actions access**. The other ways are the **Connect Repository** button and `LABEL org.opencontainers.image.source` in the Dockerfile. What does each one change?
 - Pin actions by commit SHA (5 Nov): a tag like `@v7` can be moved by whoever owns the action. Pinning to a full SHA is safer. Look at what that does to updates.
 - Where did `COPY --from=builder /install /usr` land? (5 Nov) I expected Python not to find the packages there (`/usr/local` is where Python looks), but I fixed it before testing. Rebuild with `/usr` and read `sys.path` to see.
-- Did auto-delete of merged branches work on PR #5? (5 Nov) After the merge, run `git fetch --prune` and `git branch -a`.
-- After Week 4: "build your own container" from the `build-your-own-x` repo (Docker section), to see what containers really are underneath.
-- January CKA prep: use Class Central to pick one free Kubernetes course (for example a Linux Foundation intro).
-- "Close account" button (10 Nov): why is it visible to my IAM admin `Learning` on a standalone account, when AWS docs say only root can close it? Never click it; look only.
-- "1 notice" in the Annotations of CI run #20 (10 Nov): what does it say? (14 Nov) Run #26's notice was the Trivy version notice; check whether run #20's is the same kind.
-- `terraform plan -out` (11 Nov): save a plan and apply exactly that plan (needed in CI).
+- Update the Trivy version CI runs (14 Nov): the action pins Trivy 0.70.0 and 0.76.2 exists. How do I bump it (a newer action release, or the action's version input), how do I verify the new release, and why not just chase "newest" after the March attack? (18 Nov) Project 2's CI also ran 0.70.0, and the scan said a CloudFront rule was skipped, so the old version misses checks too.
+- `.trivyignore` (14 Nov): the file format, and when ignoring a CVE is acceptable. Rule: the CVE ID, a written reason and a review date.
+- Weekly scheduled scan of the published image (14 Nov): a `schedule:` trigger, so a new CVE shows up without waiting for a PR.
+- Dockerfile layer order for the cache (14 Nov): move the `apt-get install --only-upgrade zlib1g` line above `COPY app.py .` so it isn't rerun on every code change. Also: is a more reproducible way to patch the base image better than upgrading on build day?
+- Pin `requirements.txt` (27 Nov): it lists `flask` and `redis` with no versions, so a rebuild can quietly pull different ones. Pin from the built image (`pip freeze`) and update on purpose.
+- `secrets/` in `.dockerignore` (27 Nov): only `__pycache__/`, `*.pyc` and `.env` are ignored. Safe today because the Dockerfile copies `app.py` by name; one `COPY . .` would put the API key in the image.
+- Test the counter in CI (27 Nov): `test_app.py` only checks `/health`. A fake Redis (`fakeredis`) would let CI test `/` too.
+
+### Weeks 11–12 polish: Project 2
+
+- `profile = "lab"` in the backend block (18 Nov): it ties the code to my laptop's profile name. Use `AWS_PROFILE=lab` or `-backend-config` instead. (20 Nov) Now also in the `provider` block; change both together. (21 Nov) Also blocks OIDC: on a runner `init` fails with "failed to get shared config profile, lab".
+- `prevent_destroy` on the state bucket (18 Nov): a `lifecycle` setting that makes any plan to delete it fail. Worth it, and how does it fit the Saturday `destroy` rehearsal? (23 Nov) Stronger reason now: a bootstrap `destroy` today would remove versioning and the public-access block first, then fail on the bucket with `BucketNotEmpty`. Add it in a small PR.
+- Narrower Trivy ignore (18 Nov): `AWS-0132` in `.trivyignore` skips that rule for the whole repo, so a future bucket is skipped silently. A `.trivyignore.yaml` can limit it to one path.
+- `moved` blocks (19 Nov): rename a resource label without destroy + create. Try one on a throwaway resource.
+- Link `aws-serverless-visit-counter` from `devops-journey/projects/README.md` (18 Nov).
+- One name for the function (19 Nov): put `visit-counter` in a `local` used by both the function and the log group, so a typo can't split them.
+- `lambda:InvokedViaFunctionUrl` (19 Nov): the condition behind `invoked_via_function_url = true`. Read the policy Terraform creates (`aws lambda get-policy`) after the apply.
+- Logging from my own code (20 Nov): the log group only has Lambda's `START`/`END`/`REPORT` lines. Add a `print()` or `logging` line per request and see it in `aws logs tail`.
+- Project 2 README wording (24 Nov): it says the plan goes into the PR, but it was pasted only once. Fix the line to match what happened, and paste full masked plans (collapsible block) from the next Terraform PR on.
+- Narrow the CI role's read permissions (23 Nov): replace `ReadOnlyAccess` with only what `plan` needs for DynamoDB, Lambda, IAM, logs and the state key. How do I find that list (the error messages from a too-narrow role, or IAM Access Analyzer policy generation)?
+- Trivy on the laptop (20 Nov): not installed (`command not found`). Run it through Docker with a pinned, verified image to see the MEDIUM/LOW findings CI filters out, then sort them: fix, ignore with a reason, or park.
+- Which credentials did the provider use with no provider block? (20 Nov) It got the `lab` role but the `default` profile's region. Plain `aws sts get-caller-identity` (default profile) now fails with `signin:CreateOAuth2Token`. Is `default` pointing at my brother's account too? Fix or remove that profile.
+- Lambda memory (20 Nov): `Max Memory Used: 90 MB` of 128. Watch it if the handler grows.
+- `aws login` with Terraform (12 Nov): it worked directly with provider v6.73.0 and no fallback command. Record the version if it ever stops working. (17 Nov) Worked again with `profile = "lab"` on v6.73.0.
+
+### Weeks 11–12 or January: concepts to revisit
+
 - Why does `local_file` plan a *create* (not an update) after I edit the file by hand? (11 Nov) Its `id` is the SHA1 of the content; check the provider docs.
 - Variable `validation` blocks (12 Nov): reject a bad value before the plan.
 - `*.auto.tfvars` and `-var-file` (12 Nov): when to use each instead of `terraform.tfvars`.
 - `terraform providers lock` (12 Nov): lock hashes for other platforms, so CI on a different OS accepts the same lock file.
-- `aws_iam_policy_document` (12 Nov): build policy JSON in Terraform (it makes no AWS call).
 - Roles and assuming a role (12 Nov): how a person or service takes on a role temporarily, and what `sts:AssumeRole` does.
-- Cross-zone traffic in AWS (12 Nov): what it costs and when it matters (zone IDs vs names).
-- `aws login` with Terraform (12 Nov): it worked directly with provider v6.73.0 and no fallback command. Record the version if it ever stops working. (17 Nov) Worked again with `profile = "lab"` on v6.73.0.
-- Update the Trivy version CI runs (14 Nov): the action pins Trivy 0.70.0 and 0.76.2 exists. How do I bump it (a newer action release, or the action's version input), how do I verify the new release, and why not just chase "newest" after the March attack? (18 Nov) Project 2's CI also ran 0.70.0, and the scan said a CloudFront rule was skipped, so the old version misses checks too.
-- `.trivyignore` (14 Nov): the file format, and when ignoring a CVE is acceptable. Rule: the CVE ID, a written reason and a review date.
-- Weekly scheduled scan of the published image (14 Nov): a `schedule:` trigger, so a new CVE shows up without waiting for a PR.
-- CVE titles that don't match the library (14 Nov): CVE-2026-76844's title talked about `webpack-dev-middleware` for a zlib finding. Check the avd.aquasec.com page and the Debian security tracker to see which is right.
-- Dockerfile layer order for the cache (14 Nov): move the `apt-get install --only-upgrade zlib1g` line above `COPY app.py .` so it isn't rerun on every code change. Also: is a more reproducible way to patch the base image better than upgrading on build day?
-- Lambda credit activity (16 Nov): the Free plan gives extra credits for completing activities. Is the Lambda one worth doing, and can it be part of Project 2 without creating anything I don't need?
+- Signed releases (24 Nov): a `.sha256` file from the same server only catches corruption or tampering on the way; a compromised release would ship a matching checksum. How do signatures (e.g. cosign, which Kubernetes uses) close that gap, and how do I verify one?
+- Limiting *who* can reach a published port (not just which address): Docker's rules skip the firewalld zones, so look at the `DOCKER-USER` chain, binding to a VPN address, and nginx `allow`/`deny`.
+- Safe remote access: SSH from a library, or Jellyfin from another house, without opening ports to everyone. Look at a private VPN (WireGuard or Tailscale), SSH keys only (no passwords, no root login), and a reverse proxy with HTTPS and a login.
+- After Week 4: "build your own container" from the `build-your-own-x` repo (Docker section), to see what containers really are underneath.
+
+### January and later
+
+- January CKA prep: use Class Central to pick one free Kubernetes course (for example a Linux Foundation intro).
 - Account Access / `settings.aws.com` (16 Nov): how are other people invited to a new-style account, and what identity do they get?
 - What changes at upgrade (16 Nov): reportedly a root user appears. What else changes (billing, IAM console sign-in)? Never click Upgrade; read only.
 - Keep or delete IAM user `learning` (16 Nov): it has AdministratorAccess but no credentials and can't sign in to the console in this account type.
-- Compose variables, hands-on (17 Nov): put the same variable in the shell, `.env`, `app.env` and `environment:` one at a time, predict which value reaches the container, then check with `docker compose config` and `docker compose exec app env`.
-- `${REDIS_HOST:-redis}` (17 Nov): a default inside `compose.yaml`, so `.env` is optional for that line. `app.py`'s `.get("REDIS_HOST", "redis")` does not fall back when the variable is set but empty.
-- README sections 5 and 6 (17 Nov): security decisions (read-only, tmpfs `noexec`, `cap_drop: ALL`, `no-new-privileges`, memory and pid limits, healthchecks, `init`, port on `127.0.0.1`, Compose secret, commit-SHA tag, Trivy gate, SHA-pinned action, protected `main`) and what I learned. A second small PR.
 - Free Tier usage (17 Nov): watch Lambda and DynamoDB against their limits with the Billing console's Free Tier page or the `GetFreeTierUsage` API.
 - What happens on 16 May 2027 (17 Nov): the Free plan ends, with 90 days to upgrade before the account closes. Where does Project 2 live afterwards (my own account)? (19 Nov) The URL is public, so on a Paid plan abuse could cost real money: destroy it or add a budget alarm before May.
 - Song metadata service (17 Nov): after Project 2. The phone detects new songs and sends names to a Lambda, which looks up metadata (for example MusicBrainz; check its rate limits) and stores it in DynamoDB. The phone does the tagging. No audio uploads.
-- `profile = "lab"` in the backend block (18 Nov): it ties the code to my laptop's profile name. Use `AWS_PROFILE=lab` or `-backend-config` instead. (20 Nov) Now also in the `provider` block; change both together. (21 Nov) Also blocks OIDC: on a runner `init` fails with "failed to get shared config profile, lab".
-- Narrower Trivy ignore (18 Nov): `AWS-0132` in `.trivyignore` skips that rule for the whole repo, so a future bucket is skipped silently. A `.trivyignore.yaml` can limit it to one path.
-- `moved` blocks (19 Nov): rename a resource label without destroy + create. Try one on a throwaway resource.
-- `prevent_destroy` on the state bucket (18 Nov): a `lifecycle` setting that makes any plan to delete it fail. Worth it, and how does it fit the Saturday `destroy` rehearsal? (23 Nov) Stronger reason now: a bootstrap `destroy` today would remove versioning and the public-access block first, then fail on the bucket with `BucketNotEmpty`. Add it in a small PR.
-- Disaster recovery for bootstrap (19 Nov): if the laptop dies, only bootstrap's local state is lost. Write the four `terraform import` commands (bucket, versioning, public access block, encryption) in the README. (23 Nov) Written in the README draft; test them once on the desktop with a copy of the state moved aside.
-- Link `aws-serverless-visit-counter` from `devops-journey/projects/README.md` (18 Nov).
-- One name for the function (19 Nov): put `visit-counter` in a `local` used by both the function and the log group, so a typo can't split them.
-- `lambda:InvokedViaFunctionUrl` (19 Nov): the condition behind `invoked_via_function_url = true`. Read the policy Terraform creates (`aws lambda get-policy`) after the apply.
 - boto3 basics (19 Nov): the handler was given, not written by me. Learn `boto3.resource` vs `boto3.client`, what `update_item` and `UpdateExpression` (`ADD`, `SET`) do, and `ReturnValues`. Why did the zip need no `requirements.txt`? (The Python runtime already includes boto3; check which version.)
-- Trivy on the laptop (20 Nov): not installed (`command not found`). Run it through Docker with a pinned, verified image to see the MEDIUM/LOW findings CI filters out, then sort them: fix, ignore with a reason, or park.
-- Which credentials did the provider use with no provider block? (20 Nov) It got the `lab` role but the `default` profile's region. Plain `aws sts get-caller-identity` (default profile) now fails with `signin:CreateOAuth2Token`. Is `default` pointing at my brother's account too? Fix or remove that profile.
-- Logging from my own code (20 Nov): the log group only has Lambda's `START`/`END`/`REPORT` lines. Add a `print()` or `logging` line per request and see it in `aws logs tail`.
-- Lambda memory (20 Nov): `Max Memory Used: 90 MB` of 128. Watch it if the handler grows.
-- Project 2 README wording (24 Nov): it says the plan goes into the PR, but it was pasted only once. Fix the line to match what happened, and paste full masked plans (collapsible block) from the next Terraform PR on.
-- Signed releases (24 Nov): a `.sha256` file from the same server only catches corruption or tampering on the way; a compromised release would ship a matching checksum. How do signatures (e.g. cosign, which Kubernetes uses) close that gap, and how do I verify one?
-- Where do Kubernetes manifests live? (24 Nov) `pod.yaml` is in `~/dev/lab/k8s`. Decide before Project 3: a folder in `devops-journey`, or the Project 3 repo. (25 Nov) On the desktop: `~/Dev/lab/k8s/pod.yaml` and `deployment.yaml`.
-- Wall cheat sheet (21 Nov): the things I keep forgetting (HCL lists/quotes/attributes, `count` + `[0]`, condition = test/variable/values, plan → PR → apply tfplan, masking, post-merge cleanup). One page, printed. (23 Nov) Add: the three places (code / state / real), `backend` vs `provider`, `~> 6.0` = 6.x only, data writes the letter / resource posts it, label vs real name, a named profile never falls back, exact names (`id-token: write`, `vars.ENABLE_OIDC`). (25 Nov) Add: kubectl = client / kubelet = restarts containers / controller-manager = replaces pods; the 4 control-plane parts (apiserver, etcd, scheduler, controller-manager); Deployment = `apps/v1`, selector = template labels; the three error gates (parse, type lookup, server); directory `r`/`w`/`x`.
-- Narrow the CI role's read permissions (23 Nov): replace `ReadOnlyAccess` with only what `plan` needs for DynamoDB, Lambda, IAM, logs and the state key. How do I find that list (the error messages from a too-narrow role, or IAM Access Analyzer policy generation)?
 - boto3 handles (23 Nov): `boto3.resource(...).Table(...)` creates nothing; what other boto3 calls are "just a handle" vs real API calls? Part of boto3 basics above.
-- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`.
-- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
-- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
-- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in.
-- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
-- Secrets in Git (26 Nov): a Secret's YAML is only base64, so it never goes in Git. What do teams use instead: SOPS, Sealed Secrets, or External Secrets pulling from AWS Secrets Manager? Pick one for Project 3.
-- `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why.
-- Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm.
+- Writing JSON safely: write to a temporary file, then rename, so a crash can't leave a half-written original. Why not append (`a`) to JSON?
+- `requests` in more depth: headers, authentication, POST, retries, paging. Building my own API is a separate topic for later.
+- Setting permissions from Python: `os.chmod(path, 0o755)`. Why the `0o` prefix? (Plain `755` would be read as decimal.) Try it on `hello.sh`.
+- Getting better at reading technical docs: the `requests` reference page was hard to use. Reference docs say what exists, tutorials say how to use it. Find good sources for each, and test any answer by experiment.
+- `push.autoSetupRemote` (3 Nov): a Git setting that makes plain `git push` create and link a new branch, so no `-u` is needed. Is it worth it, or is `-u` a better habit while I learn?
+
+### Probably drop (confirm on Fri 4 Dec)
+
+- `git.autofetch` in VSCodium: is it on, and what does it change? (It updates `origin/main` in the background, but doesn't fix a divergence.)
+- Packet can't run in the background or start at login on Sway (no background portal for Flatpaks). Try starting it from the Sway config with an `exec` line; check the right command first.
+- Ideas from the old `sysinfo.sh` (retired `devops-journey-old` repo): a "top 3 memory users" section (`ps -eo pid,comm,%mem --sort=-%mem | head -n 4`) and a small `section()` helper for printing headings.
+- Did auto-delete of merged branches work on PR #5? (5 Nov) After the merge, run `git fetch --prune` and `git branch -a`.
+- "Close account" button (10 Nov): why is it visible to my IAM admin `Learning` on a standalone account, when AWS docs say only root can close it? Never click it; look only.
+- "1 notice" in the Annotations of CI run #20 (10 Nov): what does it say? (14 Nov) Run #26's notice was the Trivy version notice; check whether run #20's is the same kind.
+- Cross-zone traffic in AWS (12 Nov): what it costs and when it matters (zone IDs vs names).
+- CVE titles that don't match the library (14 Nov): CVE-2026-76844's title talked about `webpack-dev-middleware` for a zlib finding. Check the avd.aquasec.com page and the Debian security tracker to see which is right.
+- Lambda credit activity (16 Nov): the Free plan gives extra credits for completing activities. Is the Lambda one worth doing, and can it be part of Project 2 without creating anything I don't need?
 - NodePort on `localhost` (26 Nov): kind's `extraPortMappings` in a cluster config file maps a node port to the desktop. Needs the cluster recreated.
-- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`?
 
 ## Answered
 
+- Shallow vs deep healthchecks (27 Oct → Fri 27 Nov): tested on a clean clone of Project 1. Redis stopped → `/health` (shallow) still 200 and the container stayed `healthy`, while `curl /` hung. In Kubernetes: **liveness shallow** (a failed liveness restarts the container, which can't fix Redis → restart storm), **readiness may be deep** (a failed readiness takes the pod out of the Service until Redis is back).
+- `/health` must not count visits (27 Oct → Fri 27 Nov): the healthcheck runs every 10 s; pointing it at `/` would add a visit each time. `/health` returns `("Working fine", 200)` without touching Redis, and `test_app.py` checks exactly that.
+- `terraform plan -out` (11 Nov → used from 19 Nov): `plan -out=tfplan`, review, `apply tfplan` with no prompt. A plan is tied to the state it was made from (stale plan → re-plan).
+- `aws_iam_policy_document` (12 Nov → 19 Nov): a data block that only writes policy JSON, no AWS call. "Data writes the letter, resource posts it."
+- Wall cheat sheet (21 Nov → Fri 27 Nov): made as a Claude doc, "Wall cheat sheet: DevOps mistakes I keep making" (Terraform, AWS/CI, Kubernetes, Linux/Git). Print it; add lines when a mistake repeats.
 - Why `string = string.strip()` but `data["tools"].append(tool)` with no assignment? (Fri 9 Oct) Strings can't change in place, so `strip()` returns a new one. `append` changes the list in place and returns `None`, so `data = data["tools"].append(tool)` leaves `data` as `None`.
 - How do sets and dicts jump straight to an item? (Sat 10 Oct) The slot is calculated from the item (its hash) every time, and nothing stores where it lives. The cost is spare memory, so they're bigger than a list. Keys must be unchangeable types so the hash stays the same.
 - When is a dict the right tool? (Sat 10 Oct) Counting, "have I seen this before?" (two-sum) and lookup by key. It's not for sorting, and searching by *value* is still a scan.

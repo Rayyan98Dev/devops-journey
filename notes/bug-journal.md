@@ -227,6 +227,16 @@ Format: symptom, cause, fix.
   - Cause: the same uid slip as before, and I mixed up the two Docker modes. `sudo docker` talks to the root daemon, so it's **rootful**. Rootless was dropped on 26 Oct.
   - Fix: uid **10001**; rootful Docker plus hardened containers. Both are now written in the README's "Security decisions".
 
+* **`curl -s` printed nothing while Redis was down** (27 Nov review)
+  - Symptom: with Redis stopped, `curl -s -m 3 http://127.0.0.1:8000/` printed an empty line, while `/health` said `Working fine` and the container stayed `healthy`.
+  - Cause: the app hung waiting for Redis (no client timeout), so curl gave up after 3 s (`-m 3`), and `-s` hides curl's own error message. Empty output is not an empty page.
+  - Fix: `curl -sS` (silent, but still shows errors) or check `echo $status` (fish) right after: `28` = timeout. The shallow healthcheck hid the outage, which is the shallow-vs-deep trade-off.
+
+* **Said the exec-form `CMD` is "just the syntax"** (27 Nov review)
+  - Symptom: asked why `CMD ["python", "app.py"]` and not `CMD python app.py`, I said CMD takes a list of strings.
+  - Cause: both forms are valid. The shell form runs `sh -c "python app.py"`, and `sh` doesn't pass `SIGTERM` on, so `stop` waits 10 s then kills. The exec form runs Python directly and stops in 0.2 s.
+  - Fix: exec form, the reason being signals (same as the "slow stop" entry). Same family: uid **10001** because it matches no real host user (1000 is usually mine).
+
 * **Docker on the desktop: iptables couldn't create the `nat` chain** (24 Nov, desktop)
   - Symptom: after `desktop-setup.sh`, Docker failed to start. iptables couldn't make the `nat` `PREROUTING` chain.
   - Cause: the update installed new kernels and removed the module folder of the kernel that was **still running** (7.2.2). `/usr/lib/modules` only had `6.18.60-3-cachyos-lts` and `7.3.5-2-cachyos`. Each kernel version has its own folder, and the running kernel can only load modules from `/usr/lib/modules/$(uname -r)`, so the netfilter/NAT modules Docker needs couldn't load.
@@ -744,6 +754,11 @@ Format: symptom, cause, fix.
   - Symptom: I deleted `web-55fbf6bc44-s5h84` (owned) instead of the bare `web-55fbf6bc44-qhg8w`. `kclrj` replaced it within seconds, and `qhg8w` kept running.
   - Cause: generated names look alike, and the bare pod keeps its old name.
   - Fix: `kubectl get pods --show-labels` first; the bare one is the one without `app=web`. Copy names, don't retype them.
+
+* **Thought liveness is the probe to make deep** (27 Nov review)
+  - Symptom: asked which probe may check Redis, I picked liveness.
+  - Cause: a failed **liveness** probe makes the kubelet **restart** the container. If it checks Redis and Redis is down, every web pod restarts again and again (restarting can't fix Redis) → `CrashLoopBackOff` and slow recovery. A failed **readiness** probe only takes the pod out of the Service's endpoints until it passes again.
+  - Fix: liveness shallow ("is my process stuck?"), readiness may be deep ("can I serve right now?").
 
 * **Thought a bad image tag fails at gate 3** (26 Nov)
   - Symptom: predicted `apply` of `nginx:no-such-tag` would be rejected by the API server.
