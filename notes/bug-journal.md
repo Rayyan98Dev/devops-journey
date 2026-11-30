@@ -49,6 +49,11 @@ Format: symptom, cause, fix.
   - Cause: `<` is a redirect, so the shell waited for input from a file.
   - Fix: Ctrl-C (nothing ran). Replace placeholders with real values, or use `"$(git rev-parse --show-toplevel)"`.
 
+* **Mask command: one slash too many** (30 Nov quiz, still not from memory)
+  - Symptom: wrote `sed -E 's/[0-9]/{12}/<account>/g'`.
+  - Cause: `s` takes three parts: `s/PATTERN/REPLACEMENT/FLAGS`. Mine read as pattern `[0-9]`, replacement `{12}`, flags `<account>/g` → "unknown option to `s'". `{12}` belongs inside the pattern.
+  - Fix: `sed -E 's/[0-9]{12}/<account>/g'` (`-E` extended regex, `[0-9]{12}` exactly 12 digits, `g` every match on the line).
+
 ## Python
 
 * **Thought `boto3...Table(...)` creates a table** (23 Nov review)
@@ -376,6 +381,11 @@ Format: symptom, cause, fix.
   - Cause: AWS never runs anything on its own. The CI role is read-only plus the state lock, so it *can't* apply.
   - Fix: no apply in CI by design here. A real pipeline would apply on merge with a separate, stronger role, usually behind an approval gate.
 
+* **OIDC switch variable misspelled 4 times** (30 Nov quiz: `OIDC_ENABLE`)
+  - Symptom: three earlier wrong spellings, then `OIDC_ENABLE`.
+  - Cause: guessing the order instead of reading it.
+  - Fix: verb first: `ENABLE_OIDC`, read in the workflow as `if: vars.ENABLE_OIDC == 'true'`. A wrong name in `vars.` is just empty, so the job is silently skipped.
+
 ## Terraform
 
 * **`plan` showed `0777` permissions for a `local_file`**
@@ -626,6 +636,21 @@ Format: symptom, cause, fix.
   - Cause: Terraform reads **every** `.tf` file in the folder as one config; file names are only for tidiness. It never reads subfolders, which is why `bootstrap/` is a separate config.
   - Fix: `main.tf` just holds settings for the whole folder (terraform block, backend, provider). And `iam.tf` only holds IAM: it **points at** the table and log group by ARN, it doesn't create them.
 
+* **First bootstrap import: `identity attribute "bucket" is required`** (30 Nov, DR test)
+  - Symptom: `Importing from ID ""...` then the error.
+  - Cause: `$B` was empty: I hadn't set it yet, and the README's bash `B=...` gives `Unsupported use of '='` in fish. An empty variable shows up as a confusing error, not "variable not set".
+  - Fix: `set B <bucket-name>` in fish, then all 4 imports worked and `plan` said `No changes.` README: say the commands are bash, or show the fish line too. When an ID shows as `""`, check the variable first.
+
+* **Predicted apply after lost state would make duplicate buckets** (30 Nov)
+  - Symptom: my prediction for plan + apply before the imports.
+  - Cause: with empty state, plan says **4 to add**, but S3 bucket names are globally unique, so the create fails (`BucketAlreadyOwnedByYou`). Terraform can't harm the real bucket; it just can't manage it until `import`.
+  - Fix: lost state → `import` each resource, then `plan` must say `No changes.` before anything else.
+
+* **Root plan: thought 2 resources were skipped because they already existed** (30 Nov)
+  - Symptom: expected 8, got `Plan: 6 to add`, and guessed the other 2 were already in AWS.
+  - Cause: the OIDC provider and CI role have `count = 0` (OIDC off), so they're **not in the plan at all**; they don't exist in AWS (the SCP blocks the provider).
+  - Fix: read the `will be created` lines, not just the summary.
+
 ## AWS
 
 * **Expected the classic root sign-up on the new account** (16 Nov)
@@ -799,6 +824,61 @@ Format: symptom, cause, fix.
   - Symptom: the new pod crash-looped (`RESTARTS 4`); the 3 old pods kept serving. `describe` Events: `make mountpoint "/var/run/secrets/kubernetes.io/serviceaccount": mkdirat .../rootfs/run/secrets/kubernetes.io: read-only file system`.
   - Cause: every pod gets a service-account token mounted at `/var/run/secrets/kubernetes.io/serviceaccount`. In Alpine `/var/run` is a link to `/run`, so that path was **inside** my read-only mount, and the runtime couldn't create the folder.
   - Fix: `mountPath: /etc/web-secret` → `cat` gave `banana-123` (decoded by the kubelet), `df` showed `tmpfs` (memory). Don't mount over paths the system uses. Found by reading the error word for word and testing a guess.
+
+* **Scheduler: said it "checks if all pods are healthy"** (30 Nov quiz, 5th time)
+  - Symptom: ACES answer; also called the API server "api-controller" and kubectl "the k8s daemon".
+  - Cause: health checks are the **kubelet's** job (probes). kubectl talks to the **kube-apiserver**; nothing is called "the daemon".
+  - Fix: the scheduler does **one** thing: picks the node for a new pod, using the pod's **requests**. Seen for real on 30 Nov: `FailedScheduling ... Insufficient memory` came `From: default-scheduler`.
+
+* **Liveness checking Redis: missed the consequence** (30 Nov quiz)
+  - Symptom: I knew liveness = shallow, readiness = deep, but not what goes wrong if liveness checks Redis.
+  - Cause: a failed liveness makes the kubelet **restart** the container. A restart can't fix Redis, so every pod restarts over and over (restart storm → `CrashLoopBackOff`), and the backoff keeps the app down even after Redis is back.
+  - Fix: liveness = "is this process stuck?" only. Readiness may check Redis: a failed readiness just takes the pod out of the Service, no restart.
+
+* **Predicted one namespace on a fresh cluster** (30 Nov)
+  - Symptom: `kubectl get ns` showed 5.
+  - Cause: I assumed only what I made exists. Kubernetes makes `default`, `kube-system` (control plane, CoreDNS), `kube-public`, `kube-node-lease` (node heartbeats); kind adds `local-path-storage`.
+  - Fix: `kubectl get ns` before assuming; `kubectl get pods -A` shows the system pods.
+
+* **Missing ConfigMap/Secret in `dev`: expected an error STATUS** (30 Nov)
+  - Symptom: the dev pods sat at `ContainerCreating` for minutes, no error in `get pods`.
+  - Cause: ConfigMaps and Secrets are **per namespace**; `web-config`/`web-secret` only existed in `default`. The pods were already scheduled; the **kubelet** kept retrying the volume mount (`FailedMount (x8 over 82s)`: `configmap "web-config" not found`).
+  - Fix: STATUS can look harmless; `describe` Events tell the truth. Create the ConfigMap and Secret in the new namespace (`apply -f configmap.yaml -n dev`). A missing key in an **env** ref would show `CreateContainerConfigError` instead.
+
+* **NodePort 30080 into a second namespace** (30 Nov)
+  - Symptom: `The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated`.
+  - Cause: a NodePort is opened on **every node**, for the whole cluster, so one port belongs to one Service across all namespaces. Deployment and Service **names** only need to be unique per namespace.
+  - Fix: a ClusterIP Service in `dev` (`kubectl expose deployment web -n dev --port 80`), or a different nodePort.
+
+* **Didn't know how to reach a Service in another namespace** (30 Nov, quiz and teach-back)
+  - Symptom: guessed the short name reaches "the api service".
+  - Cause: the pod's DNS search list tries its **own** namespace first (`web.dev.svc.cluster.local`, then `.svc.cluster.local`, `.cluster.local`, `fritz.box`: the NXDOMAIN lines in `nslookup`).
+  - Fix: short `web` = my own namespace. Another namespace: `web.default` or `web.default.svc.cluster.local` (`<service>.<namespace>.svc.cluster.local`). Checked: `10.96.115.221` (dev) vs `10.96.42.19` (default), matching `get svc -A`.
+
+* **`resources:` in the wrong place, twice** (30 Nov)
+  - Symptom: first under the Secret volume entry, then at the volume-list level. Apply failed: `strict decoding error: unknown field "spec.template.spec.volumes[1].limits"`.
+  - Cause: resources describe a **container**, so they sit in the container block, same column as `image:`, `env:`, `volumeMounts:`. `volumes:` is pod level, same column as `containers:`.
+  - Fix: ask "whose property is this?" before choosing the indent. `grep -n "volumes:\|containers:\|resources:" deployment.yaml` to check the columns.
+
+* **Requests/limits predictions** (30 Nov)
+  - Symptom: predicted no new ReplicaSet, `Guaranteed` with request < limit, the kubelet writing the scheduling Event, "BestEffort" as a STATUS, exit code 1, kubelet as the killer, and CPU over limit = killed.
+  - Cause: resources are inside `spec.template`, so any change = new hash = new ReplicaSet (`web-99c6fbb6`). Guaranteed needs **requests == limits** for CPU and memory in every container; lower request = `Burstable`; nothing set = `BestEffort`. QoS is a class, not a STATUS. Over the memory limit the **kernel's OOM killer** sends SIGKILL (STATUS `OOMKilled`, exit **137** = 128 + 9). CPU can be taken back, so over the CPU limit = **throttled** (slower), not killed. A request can't be bigger than its limit (API server refuses).
+  - Fix: one-liners: scheduler reads requests; kernel enforces limits; memory over = kill, CPU over = slow.
+
+* **Read "Allocated resources" as a limit set by the control plane** (30 Nov)
+  - Symptom: said the control plane set a 300 MB limit; also said the numbers are what pods "used up".
+  - Cause: it's the **sum of what all pods on the node reserved** (requests 1100m CPU / 386Mi; limits 300m CPU / 532Mi). 300m was CPU (0.3 core). Reserved is not used: real usage is `kubectl top` (needs metrics-server). The node's total is under `Allocatable`.
+  - Fix: `kubectl describe node lab-control-plane | grep -A 6 Allocatable` for totals; read the unit (`m` = millicores, `Mi` = memory).
+
+* **Teach-back: mixed up `Pending` and `ContainerCreating`** (30 Nov)
+  - Symptom: said the dev pods sat at `ContainerCreating` because the scheduler couldn't fit them.
+  - Cause: that was the 100Gi pod (`Pending`, scheduler, never placed). The `ContainerCreating` pods were already placed (`Scheduled ... to lab-control-plane`); the kubelet couldn't mount the missing ConfigMap/Secret.
+  - Fix: `Pending` = no node yet (scheduler's Events). `ContainerCreating` = on a node, kubelet still preparing (mounts, image pull).
+
+* **OOM test with `dd bs=200M` exited 0** (30 Nov, tutor's exercise)
+  - Symptom: pod `hog` (limit 64Mi) ended `Completed`, exit 0.
+  - Cause: reading `/dev/zero` into a buffer doesn't have to fill 200 MB of real memory pages, so the limit was never hit.
+  - Fix: `python:3.13-alpine` with `x = b'x' * (200 * 1024 * 1024)` (real bytes) → `OOMKilled`, 137. If a test "passes" when it should fail, check the test really did the thing.
 
 ## README
 

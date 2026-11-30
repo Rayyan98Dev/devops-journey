@@ -4,15 +4,6 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ## Open
 
-### Week 9: Mon 30 Nov (namespaces day, spare time)
-
-- Disaster recovery for bootstrap (19 Nov): if the laptop dies, only bootstrap's local state is lost. Write the four `terraform import` commands (bucket, versioning, public access block, encryption) in the README. (23 Nov) Written in the README draft; test them once on the desktop with a copy of the state moved aside.
-- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
-- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
-- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`.
-- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in.
-- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
-
 ### Week 9: Wed 2 Dec (Project 1 on kind)
 
 - Where do Kubernetes manifests live? (24 Nov) `pod.yaml` is in `~/dev/lab/k8s`. Decide before Project 3: a folder in `devops-journey`, or the Project 3 repo. (25 Nov) On the desktop: `~/Dev/lab/k8s/pod.yaml` and `deployment.yaml`.
@@ -29,7 +20,17 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 - `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why.
 - Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm.
-- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`?
+- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`? (30 Nov) `rollout undo` now warns that it doesn't update the `last-applied-configuration` annotation, so a later `kubectl apply` may behave unexpectedly: another reason to fix the file and apply.
+
+### Week 9: Fri 4 Dec (review day, first slot; moved from Mon 30 Nov)
+
+- Back up the desktop's bootstrap state (30 Nov): the DR-test clone is in `/tmp/step-c`, and `/tmp` is wiped at reboot. Copy `bootstrap/terraform.tfstate` outside Git (same place as the laptop's backup) or move the clone to `~/dev`. **Do this on 30 Nov, not Friday.**
+- README import commands (30 Nov): they use bash `B=...`, which fails in fish, and an unset `$B` gives `identity attribute "bucket" is required`. Say the block is bash (or add the fish `set B ...` line). Small PR with the Weeks 11–12 Project 2 polish if not before.
+- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
+- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
+- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed).
+- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in.
+- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
 
 ### Weeks 11–12 polish: Project 1 and CI
 
@@ -75,6 +76,12 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 - `aws login` with Terraform (12 Nov): it worked directly with provider v6.73.0 and no fallback command. Record the version if it ever stops working. (17 Nov) Worked again with `profile = "lab"` on v6.73.0.
 
 ### Weeks 11–12 or January: concepts to revisit
+
+- Real usage vs reserved (30 Nov): "Allocated resources" is what pods *reserved*. `kubectl top pods` / `top nodes` shows real usage but needs metrics-server. Week 10 (Prometheus) may cover it; else install metrics-server on kind (needs `--kubelet-insecure-tls`, check the docs).
+- CPU throttling, hands-on (30 Nov): I only saw the memory side (OOMKilled). Run a CPU-busy pod with `limits.cpu: 100m` and watch it stay at 0.1 core instead of dying.
+- Per-namespace guard rails (30 Nov): `ResourceQuota` (a total cap for a namespace) and `LimitRange` (default requests/limits for pods that set none, so nothing is BestEffort by accident). CKA material.
+- Default namespace for kubectl (30 Nov): `kubectl config set-context --current --namespace dev` so I stop typing `-n dev`. Risk: forgetting which one I'm in; check with `kubectl config view --minify | grep namespace`.
+- QoS and eviction order (30 Nov): when a node runs short of memory, BestEffort pods go first, then Burstable over their requests, Guaranteed last. Read the "node-pressure eviction" docs page.
 
 - Why does `local_file` plan a *create* (not an update) after I edit the file by hand? (11 Nov) Its `id` is the SHA1 of the content; check the provider docs.
 - Variable `validation` blocks (12 Nov): reject a bad value before the plan.
@@ -164,3 +171,7 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 - What's the point of a Service if I can reach the node? (Thu 26 Nov) The NodePort on the node only exists because a Service opened it. The Service gives one stable IP and name (`web`), keeps the current ready pods behind it (EndpointSlice), and spreads the load. Without it I'd chase pod IPs that change (`.10` → `.13`) and only work inside the node. Production puts a load balancer or Ingress in front.
 - Rootless Docker and kind (23 Oct → Tue 24 Nov): rootless was dropped on 26 Oct, so kind runs on rootful Docker. Only kind needs root (it reaches the Docker socket): `sudo "$(command -v kind)" ...`, because `sudo` drops `~/.local/bin` from `PATH`. kubectl needs no `sudo`; it talks to the API server with the certificate in my `~/.kube/config`.
 - What would a KMS key add over SSE-S3? (Tue 24 Nov) Not "more encrypted": control. A key policy decides who may decrypt, every decrypt is in an audit log, and the key can be switched off. With SSE-S3 the data is encrypted but AWS controls the key. The Trivy-ignore risk is a separate point.
+
+- Bootstrap disaster recovery (19 Nov → tested Mon 30 Nov): on the desktop with no state file, `terraform init` + the 4 imports (bucket, versioning, public access block, encryption, all with the bucket name as ID) → `plan` said `No changes.` Import only records into state; nothing changed in AWS. Root `plan` (S3 backend) said `6 to add` (OIDC resources have `count = 0`). The laptop can be wiped.
+- Why does a NodePort clash across namespaces but a Deployment name doesn't? (Mon 30 Nov) A NodePort is opened on every node for the whole cluster (`provided port is already allocated`); names only have to be unique inside a namespace.
+- QoS classes (Mon 30 Nov): Guaranteed = requests == limits for CPU and memory in every container; Burstable = something set but not that; BestEffort = nothing set (first evicted).
