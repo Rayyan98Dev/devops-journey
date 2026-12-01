@@ -53,6 +53,7 @@ Format: symptom, cause, fix.
   - Symptom: wrote `sed -E 's/[0-9]/{12}/<account>/g'`.
   - Cause: `s` takes three parts: `s/PATTERN/REPLACEMENT/FLAGS`. Mine read as pattern `[0-9]`, replacement `{12}`, flags `<account>/g` → "unknown option to `s'". `{12}` belongs inside the pattern.
   - Fix: `sed -E 's/[0-9]{12}/<account>/g'` (`-E` extended regex, `[0-9]{12}` exactly 12 digits, `g` every match on the line).
+  - (1 Dec quiz) Shape finally right, but wrote `[0-1]`, which only matches the digits 0 and 1, so a real account number would get through. It's `[0-9]`.
 
 ## Python
 
@@ -645,6 +646,7 @@ Format: symptom, cause, fix.
   - Symptom: my prediction for plan + apply before the imports.
   - Cause: with empty state, plan says **4 to add**, but S3 bucket names are globally unique, so the create fails (`BucketAlreadyOwnedByYou`). Terraform can't harm the real bucket; it just can't manage it until `import`.
   - Fix: lost state → `import` each resource, then `plan` must say `No changes.` before anything else.
+  - (1 Dec quiz) Said "duplicates" again. Reworked ✓: the other 3 are settings on the bucket and need its ID, so the bucket create runs first, fails (`BucketAlreadyOwnedByYou`), and nothing else runs.
 
 * **Root plan: thought 2 resources were skipped because they already existed** (30 Nov)
   - Symptom: expected 8, got `Plan: 6 to add`, and guessed the other 2 were already in AWS.
@@ -834,6 +836,7 @@ Format: symptom, cause, fix.
   - Symptom: I knew liveness = shallow, readiness = deep, but not what goes wrong if liveness checks Redis.
   - Cause: a failed liveness makes the kubelet **restart** the container. A restart can't fix Redis, so every pod restarts over and over (restart storm → `CrashLoopBackOff`), and the backoff keeps the app down even after Redis is back.
   - Fix: liveness = "is this process stuck?" only. Readiness may check Redis: a failed readiness just takes the pod out of the Service, no restart.
+  - (1 Dec quiz) Said Redis would keep restarting and hit a restart limit. Liveness restarts **my app container**, never Redis, and there is no limit: the kubelet keeps going with growing waits (10 s, 20 s, 40 s ... 5 min = `CrashLoopBackOff`). All replicas fail together, and the backoff can keep them down after Redis is back.
 
 * **Predicted one namespace on a fresh cluster** (30 Nov)
   - Symptom: `kubectl get ns` showed 5.
@@ -854,6 +857,7 @@ Format: symptom, cause, fix.
   - Symptom: guessed the short name reaches "the api service".
   - Cause: the pod's DNS search list tries its **own** namespace first (`web.dev.svc.cluster.local`, then `.svc.cluster.local`, `.cluster.local`, `fritz.box`: the NXDOMAIN lines in `nslookup`).
   - Fix: short `web` = my own namespace. Another namespace: `web.default` or `web.default.svc.cluster.local` (`<service>.<namespace>.svc.cluster.local`). Checked: `10.96.115.221` (dev) vs `10.96.42.19` (default), matching `get svc -A`.
+  - (1 Dec quiz) Wrote `web.default.svc.cluster` (missing `.local`) and said `default` "is not exposed outside its namespace". Wrong: by default any pod can reach any Service in any namespace; isolation needs a NetworkPolicy. Short `web` fails only because my own namespace is tried first.
 
 * **`resources:` in the wrong place, twice** (30 Nov)
   - Symptom: first under the Secret volume entry, then at the volume-list level. Apply failed: `strict decoding error: unknown field "spec.template.spec.volumes[1].limits"`.
@@ -864,6 +868,7 @@ Format: symptom, cause, fix.
   - Symptom: predicted no new ReplicaSet, `Guaranteed` with request < limit, the kubelet writing the scheduling Event, "BestEffort" as a STATUS, exit code 1, kubelet as the killer, and CPU over limit = killed.
   - Cause: resources are inside `spec.template`, so any change = new hash = new ReplicaSet (`web-99c6fbb6`). Guaranteed needs **requests == limits** for CPU and memory in every container; lower request = `Burstable`; nothing set = `BestEffort`. QoS is a class, not a STATUS. Over the memory limit the **kernel's OOM killer** sends SIGKILL (STATUS `OOMKilled`, exit **137** = 128 + 9). CPU can be taken back, so over the CPU limit = **throttled** (slower), not killed. A request can't be bigger than its limit (API server refuses).
   - Fix: one-liners: scheduler reads requests; kernel enforces limits; memory over = kill, CPU over = slow.
+  - (1 Dec quiz) Said BestEffort also means "using resources not allocated to it". QoS is fixed from the YAML when the pod is created; usage never changes it.
 
 * **Read "Allocated resources" as a limit set by the control plane** (30 Nov)
   - Symptom: said the control plane set a 300 MB limit; also said the numbers are what pods "used up".
@@ -879,6 +884,52 @@ Format: symptom, cause, fix.
   - Symptom: pod `hog` (limit 64Mi) ended `Completed`, exit 0.
   - Cause: reading `/dev/zero` into a buffer doesn't have to fill 200 MB of real memory pages, so the limit was never hit.
   - Fix: `python:3.13-alpine` with `x = b'x' * (200 * 1024 * 1024)` (real bytes) → `OOMKilled`, 137. If a test "passes" when it should fail, check the test really did the thing.
+
+* **Pod lifecycle order backwards** (1 Dec quiz)
+  - Symptom: said `Pending` means "containers already created, waiting to be placed in a pod".
+  - Cause: containers never exist before the pod. Order: pod object saved (API server, etcd) → **scheduler** picks a node (`Pending` until then) → **kubelet** on that node pulls the image and mounts volumes (`ContainerCreating`) → container runtime starts the containers → probes → Ready.
+  - Fix: reworked ✓. Full breakdown in `daily/2026-12-01-k8s-probes-gateway-api.md`.
+
+* **Broken readiness: predicted restarts and a finished rollout** (1 Dec)
+  - Symptom: predicted RESTARTS climbing, old pods deleted, rollout finishes. Real: new pod `Running 0/1`, RESTARTS 0, old 3 kept serving, rollout stuck. Then I blamed "Redis staying unhealthy" (there's no Redis in this nginx Deployment).
+  - Cause: readiness never restarts anything; it only moves the pod in/out of the Service. maxSurge 25% of 3 rounds **up** to 1 (max 4 pods), maxUnavailable 25% of 3 rounds **down** to 0, so no old pod goes until a new one is Ready. The Deployment waits; after `progressDeadlineSeconds` (600) it's marked `ProgressDeadlineExceeded`, but it never rolls back by itself.
+  - Fix: Events showed `Readiness probe failed: HTTP probe failed with statuscode: 404`. Running ≠ Ready.
+
+* **Broken liveness: thought readiness would protect the rollout, and that pods infect each other** (1 Dec)
+  - Symptom: RESTARTS went up every 30 s on all 3 new pods, `CrashLoopBackOff` at 2m31s, old pods already gone.
+  - Cause: readiness checked `/` (fine), so the new pods went Ready, the rollout finished, and **every** new pod had the broken liveness probe. Each pod fails on its own clock; they don't affect each other. 30 s = `periodSeconds 10` × `failureThreshold 3`.
+  - Fix: broken readiness = rollout stops, old pods keep serving (safe). Broken liveness = rollout finishes, then everything restarts (outage). Keep liveness shallow and boring.
+
+* **Slow pod went Ready at 46 s, restarted at 61 s** (1 Dec)
+  - Symptom: with `sleep 40` before nginx, I expected a kill at about 30 s; the pod went `1/1` at 46 s, then RESTARTS 1 at 61 s, and the rollout replaced the old pods with crash-looping ones. Also said readiness "takes it out and brings it back".
+  - Cause: liveness decided to kill at about 31 s, but PID 1 was `sh` (running `sleep`), and PID 1 ignores SIGTERM unless it sets a handler. The kubelet waited the 30 s grace period (`terminationGracePeriodSeconds`) before SIGKILL. Meanwhile nginx started, went Ready, and the Deployment counted it. It was liveness **restarting** it, not readiness.
+  - Fix: a startupProbe (period 5 × threshold 12 = 60 s) → Ready at 45 s, 0 restarts. Same PID 1 lesson as Docker's `init: true` in Project 1.
+
+* **Expected an IP for the Gateway's LoadBalancer Service on kind** (1 Dec)
+  - Symptom: predicted it would show "the Service's IP"; the Gateway showed `ADDRESS` empty, `PROGRAMMED False`.
+  - Cause: `LoadBalancer` asks a **cloud** for an external IP; kind has no cloud, so it stays `<pending>`. The ClusterIP is set, which is what I was thinking of.
+  - Fix: `port-forward` to the Envoy Service. On kind, `cloud-provider-kind` or MetalLB would hand out addresses (parking lot).
+
+* **Envoy 404 / 500: guessed "address not found" and "access denied"** (1 Dec)
+  - Symptom: no `Host:` header → `404`, empty body. Route to `default` without a grant → `500`.
+  - Cause: the connection worked both times. 404 = **no route matched** the hostname. 500 = a route matched but its only backend was refused (`ResolvedRefs False, RefNotPermitted`), so Envoy had nowhere to send it; nginx never saw the request.
+  - Fix: read the route's status: `kubectl get httproute NAME -n NS -o yaml | grep -B 2 -A 4 ResolvedRefs`.
+
+* **ReferenceGrant: right place, wrong reason** (1 Dec)
+  - Symptom: said it goes in the Service's namespace "because the Service has the stable IP", then "to decide which namespace may talk to the other".
+  - Cause: it's **consent from the owner of the target**. Without it, anyone who can write a route in any namespace could publish any Service (e.g. an internal admin page) to the outside through the Gateway. It's one-way: HTTPRoutes from `dev` → Services in `default`. It doesn't control pod-to-pod traffic (that's NetworkPolicy).
+  - Fix: `ReferenceGrant` in `default`, `from: HTTPRoute in dev`, `to: Service`. 500 → 200.
+
+* **Gateway API roles named wrongly** (1 Dec teach-back)
+  - Symptom: "GatewayClass by the server, Gateway by k8s, HTTPRoute by me".
+  - Cause: these are **people's** roles, not components.
+  - Fix: GatewayClass = **platform/infra team** (which controller: Envoy Gateway). Gateway = **cluster operator** (where traffic enters: port 80, HTTP). HTTPRoute = **app team** (hostname/path → my Service) ✓.
+
+* **`kubectl logs deploy/web` didn't show my request** (1 Dec)
+  - Symptom: `Found 3 pods, using pod/web-546b4cbd6b-j6cr2` and only startup lines.
+  - Cause: `deploy/NAME` reads **one** pod; the request went to another.
+  - Fix: `kubectl logs -n default -l app=web --tail 1 --prefix` reads all of them. Proof it was `default`'s nginx: `last-modified: Thu, 26 Nov` (default's ConfigMap) vs dev's 1 Dec.
+
 
 ## README
 
