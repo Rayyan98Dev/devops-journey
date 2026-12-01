@@ -6,6 +6,8 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ### Week 9: Wed 2 Dec (Project 1 on kind)
 
+- Probes for Project 1 on kind (1 Dec): liveness on `/health` (shallow, never Redis); readiness may be deep, but `app.py` has no such endpoint yet. Add a `/ready` that pings Redis, or use `/health` for both for now? Decide in the first 10 minutes. Add a startupProbe only if the app is slow to start.
+- Reach Project 1 through the Gateway (1 Dec): Envoy Gateway v1.10.0 and Gateway `web-gw` (namespace `dev`) are installed on `lab`. An HTTPRoute for the Flask Service would replace NodePort/port-forward to the app itself.
 - Where do Kubernetes manifests live? (24 Nov) `pod.yaml` is in `~/dev/lab/k8s`. Decide before Project 3: a folder in `devops-journey`, or the Project 3 repo. (25 Nov) On the desktop: `~/Dev/lab/k8s/pod.yaml` and `deployment.yaml`.
 - Secrets in Git (26 Nov): a Secret's YAML is only base64, so it never goes in Git. What do teams use instead: SOPS, Sealed Secrets, or External Secrets pulling from AWS Secrets Manager? Pick one for Project 3.
 - Redis client timeout (29 Oct): `redis.Redis(..., socket_connect_timeout=2)` so a wrong host fails in 2 seconds instead of retrying slowly. (27 Nov) Now a real reason: with Redis stopped, `curl /` hung until curl gave up after 3 s while `/health` said "Working fine".
@@ -18,13 +20,13 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ### Week 9: Thu 3 Dec (Helm)
 
+- Envoy Gateway by Helm vs `install.yaml` (1 Dec): I installed with `kubectl apply --server-side -f install.yaml` (v1.10.0). The docs' main path is the Helm chart `oci://docker.io/envoyproxy/gateway-helm`. What does Helm add (upgrades, `helm uninstall`, values)? Compare with `helm template`.
 - `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why.
 - Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm.
 - Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`? (30 Nov) `rollout undo` now warns that it doesn't update the `last-applied-configuration` annotation, so a later `kubectl apply` may behave unexpectedly: another reason to fix the file and apply.
 
 ### Week 9: Fri 4 Dec (review day, first slot; moved from Mon 30 Nov)
 
-- Back up the desktop's bootstrap state (30 Nov): the DR-test clone is in `/tmp/step-c`, and `/tmp` is wiped at reboot. Copy `bootstrap/terraform.tfstate` outside Git (same place as the laptop's backup) or move the clone to `~/dev`. **Do this on 30 Nov, not Friday.**
 - README import commands (30 Nov): they use bash `B=...`, which fails in fish, and an unset `$B` gives `identity attribute "bucket" is required`. Say the block is bash (or add the fish `set B ...` line). Small PR with the Weeks 11–12 Project 2 polish if not before.
 - Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
 - Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
@@ -77,6 +79,11 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ### Weeks 11–12 or January: concepts to revisit
 
+- LoadBalancer on kind (1 Dec): the Gateway's Envoy Service stays `<pending>` (no cloud), so the Gateway shows `PROGRAMMED False`. Try `cloud-provider-kind` (or MetalLB) once, pinned and verified, to get a real address instead of port-forward.
+- Stalled rollouts in CI (1 Dec): a broken readiness probe leaves a rollout stuck forever (`ProgressDeadlineExceeded` after 600 s, no auto-rollback). In a pipeline, `kubectl rollout status --timeout=...` fails the job; then who rolls back? Project 3.
+- HTTPS on the Gateway (1 Dec): an HTTPS listener with a TLS Secret, and cert-manager to issue it. Project 3 or later.
+- Verifying `install.yaml` (1 Dec): I checked the version, CRD count and image tags, but not a checksum or signature. Does Envoy Gateway publish one? Part of the "signed releases" item above.
+- Envoy Gateway's own CRDs (1 Dec): `ClientTrafficPolicy`, `BackendTrafficPolicy`, `SecurityPolicy` (rate limits, timeouts, auth). This is where the old ingress-nginx annotations went. Look at one, e.g. a rate limit.
 - Real usage vs reserved (30 Nov): "Allocated resources" is what pods *reserved*. `kubectl top pods` / `top nodes` shows real usage but needs metrics-server. Week 10 (Prometheus) may cover it; else install metrics-server on kind (needs `--kubelet-insecure-tls`, check the docs).
 - CPU throttling, hands-on (30 Nov): I only saw the memory side (OOMKilled). Run a CPU-busy pod with `limits.cpu: 100m` and watch it stay at 0.1 core instead of dying.
 - Per-namespace guard rails (30 Nov): `ResourceQuota` (a total cap for a namespace) and `LimitRange` (default requests/limits for pods that set none, so nothing is BestEffort by accident). CKA material.
@@ -175,3 +182,8 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 - Bootstrap disaster recovery (19 Nov → tested Mon 30 Nov): on the desktop with no state file, `terraform init` + the 4 imports (bucket, versioning, public access block, encryption, all with the bucket name as ID) → `plan` said `No changes.` Import only records into state; nothing changed in AWS. Root `plan` (S3 backend) said `6 to add` (OIDC resources have `count = 0`). The laptop can be wiped.
 - Why does a NodePort clash across namespaces but a Deployment name doesn't? (Mon 30 Nov) A NodePort is opened on every node for the whole cluster (`provided port is already allocated`); names only have to be unique inside a namespace.
 - QoS classes (Mon 30 Nov): Guaranteed = requests == limits for CPU and memory in every container; Burstable = something set but not that; BestEffort = nothing set (first evicted).
+
+- Liveness shallow, readiness deep, proven in Kubernetes (27 Oct → Tue 1 Dec): broke each on purpose. Broken readiness → new pod `0/1`, no restarts, rollout stuck, old pods kept serving. Broken liveness → rollout finished, then every pod restarted every 30 s → `CrashLoopBackOff`.
+- Ingress vs Gateway API (Tue 1 Dec): Ingress = one built-in resource (host/path → Service), needs a controller, extras through annotations; ingress-nginx retired March 2026. Gateway API = CRDs split by role (GatewayClass / Gateway / HTTPRoute), typed fields, cross-namespace safety via ReferenceGrant. Ran it with Envoy Gateway v1.10.0 on kind.
+- ClickUp Tue 1 Dec renamed to "Probes + Gateway API (Ingress in brief)" (30 Nov).
+- Back up the desktop's bootstrap state (30 Nov → done 30 Nov): redid step C in a clone under `~/dev` instead of `/tmp`, so the state file survives reboots.
