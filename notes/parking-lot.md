@@ -4,38 +4,20 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ## Open
 
-### Week 9: Wed 2 Dec (Project 1 on kind)
+### Week 10 (7–11 Dec)
 
-- Probes for Project 1 on kind (1 Dec): liveness on `/health` (shallow, never Redis); readiness may be deep, but `app.py` has no such endpoint yet. Add a `/ready` that pings Redis, or use `/health` for both for now? Decide in the first 10 minutes. Add a startupProbe only if the app is slow to start.
-- Reach Project 1 through the Gateway (1 Dec): Envoy Gateway v1.10.0 and Gateway `web-gw` (namespace `dev`) are installed on `lab`. An HTTPRoute for the Flask Service would replace NodePort/port-forward to the app itself.
-- Where do Kubernetes manifests live? (24 Nov) `pod.yaml` is in `~/dev/lab/k8s`. Decide before Project 3: a folder in `devops-journey`, or the Project 3 repo. (25 Nov) On the desktop: `~/Dev/lab/k8s/pod.yaml` and `deployment.yaml`.
-- Secrets in Git (26 Nov): a Secret's YAML is only base64, so it never goes in Git. What do teams use instead: SOPS, Sealed Secrets, or External Secrets pulling from AWS Secrets Manager? Pick one for Project 3.
-- Redis client timeout (29 Oct): `redis.Redis(..., socket_connect_timeout=2)` so a wrong host fails in 2 seconds instead of retrying slowly. (27 Nov) Now a real reason: with Redis stopped, `curl /` hung until curl gave up after 3 s while `/health` said "Working fine".
+- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed). (4 Dec) Laptop not wiped yet: check before wiping.
+- Uninstall the podinfo release (3 Dec): `helm uninstall demo -n helm-demo`, then `kubectl delete ns helm-demo`.
+
+### Weeks 11–12 polish: Project 1 and CI
+
+- R4 from 2 Dec, Redis outages + client timeout (29 Oct → planned 2 Dec, skipped for time): (A) scale Redis to 0 while the Service stays: does `/` hang or fail fast, what code, do app pods stay `1/1`? (B) `REDIS_HOST: "10.255.255.1"` (packets dropped) + `rollout restart`: how long, who gives up first (Flask, redis-py or Envoy)? (C) `socket_connect_timeout=2, socket_timeout=2` on a branch → commit → new SHA tag → `kind load` → tag in `app.yaml` → rollout → time it again. (D) restore `REDIS_HOST: redis`. Steps are in the 2 Dec thread.
 - `.env.example` (29 Oct): commit one with the same keys and safe values, so a fresh clone works while the real `.env` stays ignored. (17 Nov) The README now tells a stranger to create `.env` and `secrets/api_key.txt` by hand; example files would replace those steps.
 - `sec()` (29 Oct): rename to `load_api_key`. It only runs under `if __name__ == "__main__"`, so a production server (Week 5) would skip it and never load the key.
 - Redis password (29 Oct): `requirepass` from a Compose secret, and a healthcheck that uses it (needs `CMD-SHELL`). Skipped as the stretch goal.
 - Secret file permissions (29 Oct): `chmod 600` on the host vs the container user (uid 10001) reading it. See Kubernetes secrets in Week 8.
 - `start_interval` (30 Oct): check the Compose docs for a faster check rate during `start_period`, so a slow starter goes healthy sooner. Then add a README to `pg-health` and decide whether it stays in `projects/` or moves to `docker-labs`.
 - `${REDIS_HOST:-redis}` (17 Nov): a default inside `compose.yaml`, so `.env` is optional for that line. `app.py`'s `.get("REDIS_HOST", "redis")` does not fall back when the variable is set but empty.
-
-### Week 9: Thu 3 Dec (Helm)
-
-- Envoy Gateway by Helm vs `install.yaml` (1 Dec): I installed with `kubectl apply --server-side -f install.yaml` (v1.10.0). The docs' main path is the Helm chart `oci://docker.io/envoyproxy/gateway-helm`. What does Helm add (upgrades, `helm uninstall`, values)? Compare with `helm template`.
-- `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why.
-- Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm.
-- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`? (30 Nov) `rollout undo` now warns that it doesn't update the `last-applied-configuration` annotation, so a later `kubectl apply` may behave unexpectedly: another reason to fix the file and apply.
-
-### Week 9: Fri 4 Dec (review day, first slot; moved from Mon 30 Nov)
-
-- README import commands (30 Nov): they use bash `B=...`, which fails in fish, and an unset `$B` gives `identity attribute "bucket" is required`. Say the block is bash (or add the fish `set B ...` line). Small PR with the Weeks 11–12 Project 2 polish if not before.
-- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
-- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way.
-- Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed).
-- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in.
-- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
-
-### Weeks 11–12 polish: Project 1 and CI
-
 - Compose variables, hands-on (17 Nov): put the same variable in the shell, `.env`, `app.env` and `environment:` one at a time, predict which value reaches the container, then check with `docker compose config` and `docker compose exec app env`.
 - README sections 5 and 6 (17 Nov): security decisions (read-only, tmpfs `noexec`, `cap_drop: ALL`, `no-new-privileges`, memory and pid limits, healthchecks, `init`, port on `127.0.0.1`, Compose secret, commit-SHA tag, Trivy gate, SHA-pinned action, protected `main`) and what I learned. A second small PR.
 - Friendlier 404 page in Flask (28 Oct): `@app.errorhandler(404)` can return a custom page, but it must still send status 404 so checks and clients see the real error.
@@ -79,6 +61,17 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ### Weeks 11–12 or January: concepts to revisit
 
+- Envoy Gateway by Helm vs `install.yaml` (1 Dec): I installed with `kubectl apply --server-side -f install.yaml` (v1.10.0). The docs' main path is the Helm chart `oci://docker.io/envoyproxy/gateway-helm`. What does Helm add (upgrades, `helm uninstall`, values)? Compare with `helm template`.
+- Undo vs Git (26 Nov): after `rollout undo` the file still has the bad change. In a real team, is the fix a `git revert` + apply instead of `undo`? (30 Nov) `rollout undo` now warns that it doesn't update the `last-applied-configuration` annotation, so a later `kubectl apply` may behave unexpectedly: another reason to fix the file and apply.
+- README import commands (30 Nov): they use bash `B=...`, which fails in fish, and an unset `$B` gives `identity attribute "bucket" is required`. Say the block is bash (or add the fish `set B ...` line). Small PR with the Weeks 11–12 Project 2 polish if not before.
+- Kernel check in `desktop-setup.sh` (25 Nov): stop with "reboot first" when `/usr/lib/modules/$(uname -r)` doesn't exist (the Docker iptables bug from 24 Nov).
+- Can a ReplicaSet adopt a pod it didn't create? (25 Nov) My un-labelled pod was released. If a bare pod got **both** labels (`app=web` and the right `pod-template-hash`), would the ReplicaSet adopt it and delete one of its own? Try it once.
+- `helm template ... --version X` didn't error (3 Dec): an invalid version string should fail. Does Helm 4 ignore it, or fall back to the latest? Check `helm template ... --version 0.0.1`.
+- Helm adoption without downtime (4 Dec): add `app.kubernetes.io/managed-by: Helm` + `meta.helm.sh/release-name` / `release-namespace` to existing objects and `helm install` adopts them. Try on a throwaway Deployment.
+- `redisHost` lives only in `--set` (4 Dec): revision 2 of `vc` uses `redis.project1.svc.cluster.local` from the command line. Put it in `values.yaml` (or back to `redis`), or the next plain `helm upgrade` silently reverts it.
+- nginx in `dev` runs as root (4 Dec): uid 0. Project 3 images: non-root (`nginxinc/nginx-unprivileged` or `runAsUser`).
+- Private GHCR images on kind (2 Dec): an `imagePullSecret` (`kubectl create secret docker-registry`) with a read-only `read:packages` token, instead of `kind load`. Project 3. Decide separately whether the package should be public.
+- `preStop` sleep (2 Dec): removing a pod from endpoints and sending SIGTERM happen at the same time, so a request can hit a dying pod. A few seconds of `preStop` sleep lets Envoy/kube-proxy catch up. Test it with the 40-request loop and a faster request rate.
 - LoadBalancer on kind (1 Dec): the Gateway's Envoy Service stays `<pending>` (no cloud), so the Gateway shows `PROGRAMMED False`. Try `cloud-provider-kind` (or MetalLB) once, pinned and verified, to get a real address instead of port-forward.
 - Stalled rollouts in CI (1 Dec): a broken readiness probe leaves a rollout stuck forever (`ProgressDeadlineExceeded` after 600 s, no auto-rollback). In a pipeline, `kubectl rollout status --timeout=...` fails the job; then who rolls back? Project 3.
 - HTTPS on the Gateway (1 Dec): an HTTPS listener with a TLS Secret, and cert-manager to issue it. Project 3 or later.
@@ -116,19 +109,6 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 - Setting permissions from Python: `os.chmod(path, 0o755)`. Why the `0o` prefix? (Plain `755` would be read as decimal.) Try it on `hello.sh`.
 - Getting better at reading technical docs: the `requests` reference page was hard to use. Reference docs say what exists, tutorials say how to use it. Find good sources for each, and test any answer by experiment.
 - `push.autoSetupRemote` (3 Nov): a Git setting that makes plain `git push` create and link a new branch, so no `-u` is needed. Is it worth it, or is `-u` a better habit while I learn?
-
-### Probably drop (confirm on Fri 4 Dec)
-
-- `git.autofetch` in VSCodium: is it on, and what does it change? (It updates `origin/main` in the background, but doesn't fix a divergence.)
-- Packet can't run in the background or start at login on Sway (no background portal for Flatpaks). Try starting it from the Sway config with an `exec` line; check the right command first.
-- Ideas from the old `sysinfo.sh` (retired `devops-journey-old` repo): a "top 3 memory users" section (`ps -eo pid,comm,%mem --sort=-%mem | head -n 4`) and a small `section()` helper for printing headings.
-- Did auto-delete of merged branches work on PR #5? (5 Nov) After the merge, run `git fetch --prune` and `git branch -a`.
-- "Close account" button (10 Nov): why is it visible to my IAM admin `Learning` on a standalone account, when AWS docs say only root can close it? Never click it; look only.
-- "1 notice" in the Annotations of CI run #20 (10 Nov): what does it say? (14 Nov) Run #26's notice was the Trivy version notice; check whether run #20's is the same kind.
-- Cross-zone traffic in AWS (12 Nov): what it costs and when it matters (zone IDs vs names).
-- CVE titles that don't match the library (14 Nov): CVE-2026-76844's title talked about `webpack-dev-middleware` for a zlib finding. Check the avd.aquasec.com page and the Debian security tracker to see which is right.
-- Lambda credit activity (16 Nov): the Free plan gives extra credits for completing activities. Is the Lambda one worth doing, and can it be part of Project 2 without creating anything I don't need?
-- NodePort on `localhost` (26 Nov): kind's `extraPortMappings` in a cluster config file maps a node port to the desktop. Needs the cluster recreated.
 
 ## Answered
 
@@ -187,3 +167,21 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 - Ingress vs Gateway API (Tue 1 Dec): Ingress = one built-in resource (host/path → Service), needs a controller, extras through annotations; ingress-nginx retired March 2026. Gateway API = CRDs split by role (GatewayClass / Gateway / HTTPRoute), typed fields, cross-namespace safety via ReferenceGrant. Ran it with Envoy Gateway v1.10.0 on kind.
 - ClickUp Tue 1 Dec renamed to "Probes + Gateway API (Ingress in brief)" (30 Nov).
 - Back up the desktop's bootstrap state (30 Nov → done 30 Nov): redid step C in a clone under `~/dev` instead of `/tmp`, so the state file survives reboots.
+- Where do Kubernetes manifests live? (24 Nov → Wed 2 Dec): `~/dev/lab/k8s/project1/` for now (not in a repo); the repo is decided with Project 3 in Week 10.
+- Secrets in Git (26 Nov → Wed 2 Dec): for now a dummy key file outside the repo (`chmod 600`) and `kubectl create secret --from-file` (never typed, never committed). Choosing SOPS / Sealed Secrets / External Secrets waits for Project 3.
+- Project 1 on kind (Wed 2 Dec): Redis on a PVC (`Recreate`), app with the Compose hardening carried over (`runAsNonRoot`, read-only root, caps dropped, no privilege escalation, memory limit, `/tmp` in memory, no service-account token, `shareProcessNamespace`), probes on `/health`, reached through the `dev` Gateway with `allowedRoutes`. Count 41 → 85.
+- `CHANGE-CAUSE` in `rollout history` (26 Nov): set the annotation `kubernetes.io/change-cause` under the Deployment's `metadata.annotations` in the YAML, so each revision says why. (4 Dec) Helm's version: `helm upgrade ... --description "..."` shows in `helm history`.
+- Roll out on ConfigMap changes (26 Nov): a hash of the ConfigMap in the pod template's annotations makes every config change a rollout (Helm's `checksum/config`). Week 9 Helm. (4 Dec) Done in my chart: `checksum/config` → new ReplicaSet on a ConfigMap-only upgrade.
+- Exercise, not reading (2 Dec): write the Kubernetes `securityContext`, resources, volumes and probes for Project 1 **from `compose.yaml` alone**, with the manifests closed; then diff against `~/dev/lab/k8s/project1/`. Same for Gateway API: draw the two arrows (parentRefs → allowedRoutes, backendRefs → ReferenceGrant) from memory. (4 Dec) Done (open-book with `kubectl explain`) plus 4 drills; see the 3–4 Dec daily note.
+- Desktop freezes (24 Nov): froze then powered off twice, both right after Brave started automatically. The log stops about 1 s after Brave starts, with no error. Ruled out: NVIDIA driver, CPU cooling (<60 °C), GPU under glmark2 (64 °C), file handles. If it happens again: `brave --disable-gpu`, check the PCIe power cables, XMP off + memtest, PSU; check `pacman -Qs brave` for a bad install. (26 Nov) No freezes since the XMP change; close it on Friday if it stays that way. (4 Dec) Closed: no freezes since the XMP change.
+- Which pods does a scale-down remove? (25 Nov) Going from 5 to 3 removed the two newest pods. Read the ReplicaSet docs for the order it picks in. (4 Dec) Docs: the ReplicaSet removes not-yet-scheduled → Pending → not-Ready first, then among equals the **newest**. No scheduler involved in a scale-down.
+- `git.autofetch` in VSCodium: is it on, and what does it change? (It updates `origin/main` in the background, but doesn't fix a divergence.) (Dropped 4 Dec.)
+- Packet can't run in the background or start at login on Sway (no background portal for Flatpaks). Try starting it from the Sway config with an `exec` line; check the right command first. (Dropped 4 Dec.)
+- Ideas from the old `sysinfo.sh` (retired `devops-journey-old` repo): a "top 3 memory users" section (`ps -eo pid,comm,%mem --sort=-%mem | head -n 4`) and a small `section()` helper for printing headings. (Dropped 4 Dec.)
+- Did auto-delete of merged branches work on PR #5? (5 Nov) After the merge, run `git fetch --prune` and `git branch -a`. (Dropped 4 Dec.)
+- "Close account" button (10 Nov): why is it visible to my IAM admin `Learning` on a standalone account, when AWS docs say only root can close it? Never click it; look only. (Dropped 4 Dec.)
+- "1 notice" in the Annotations of CI run #20 (10 Nov): what does it say? (14 Nov) Run #26's notice was the Trivy version notice; check whether run #20's is the same kind. (Dropped 4 Dec.)
+- Cross-zone traffic in AWS (12 Nov): what it costs and when it matters (zone IDs vs names). (Dropped 4 Dec.)
+- CVE titles that don't match the library (14 Nov): CVE-2026-76844's title talked about `webpack-dev-middleware` for a zlib finding. Check the avd.aquasec.com page and the Debian security tracker to see which is right. (Dropped 4 Dec.)
+- Lambda credit activity (16 Nov): the Free plan gives extra credits for completing activities. Is the Lambda one worth doing, and can it be part of Project 2 without creating anything I don't need? (Dropped 4 Dec.)
+- NodePort on `localhost` (26 Nov): kind's `extraPortMappings` in a cluster config file maps a node port to the desktop. Needs the cluster recreated. (Dropped 4 Dec.)
