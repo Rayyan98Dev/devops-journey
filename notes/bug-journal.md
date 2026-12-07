@@ -930,6 +930,65 @@ Format: symptom, cause, fix.
   - Cause: `deploy/NAME` reads **one** pod; the request went to another.
   - Fix: `kubectl logs -n default -l app=web --tail 1 --prefix` reads all of them. Proof it was `default`'s nginx: `last-modified: Thu, 26 Nov` (default's ConfigMap) vs dev's 1 Dec.
 
+* **Expected the pod deletion to be instant: "nothing is PID 1"** (2 Dec)
+  - Symptom: `time kubectl delete pod` took **31.21 s**.
+  - Cause: `CMD ["python", "app.py"]` makes python PID 1; PID 1 ignores SIGTERM unless it sets a handler, so the kubelet waited the 30 s grace period and sent SIGKILL. Then I mixed it up with `runAsUser` (that's **which user**, not which process number).
+  - Fix: `shareProcessNamespace: true` → pause is PID 1, python dies on SIGTERM → **0.40 s**. Check with `kubectl exec ... -- cat /proc/1/cmdline | tr '\0' ' '` (shows `/pause`). Compose's `init: true` did the same job.
+
+* **Thought the 26 Nov `/run/secrets` failure was file permissions** (2 Dec)
+  - Symptom: predicted the mount broke because the folder lacked read permission.
+  - Cause: the service-account token mounts at `/var/run/secrets/kubernetes.io/serviceaccount`; `/var/run` → `/run`, so that path is inside my read-only `/run/secrets` mount and the runtime can't create it (`read-only file system`).
+  - Fix: `automountServiceAccountToken: false` (the app doesn't use the API, so it also removes a token an attacker could steal), then mounting at `/run/secrets` works.
+
+* **PVC predictions: "Ready", and the binding mode changes** (2 Dec)
+  - Symptom: my P1 for the PVC.
+  - Cause: PVC statuses are `Pending` / `Bound`; `WaitForFirstConsumer` is a fixed StorageClass setting. Local disk is one node's folder, so the volume is made only after the scheduler picks the pod's node.
+  - Fix: `kubectl get storageclass` (VOLUMEBINDINGMODE column) before using a new StorageClass.
+
+* **Wrong Service name would give "404"** (2 Dec)
+  - Symptom: my P2.
+  - Cause: `REDIS_HOST=redis` is a DNS name = the Service name. A wrong name fails the lookup, so `/` throws a 500 (and shallow `/health` still says fine).
+  - Fix: name the Service what the app expects, or set `REDIS_HOST` in the ConfigMap.
+
+* **`kubectl logs -l` didn't show the startup line** (2 Dec)
+  - Symptom: `grep "API key"` found nothing.
+  - Cause: with a label selector, `kubectl logs` shows only the last 10 lines per pod; health-check lines pushed it out.
+  - Fix: `--tail=-1`.
+
+* **Route in `project1` to the Gateway in `dev`: predicted 500, and thought a ReferenceGrant/Service owner was the fix** (2 Dec)
+  - Symptom: `Accepted False, NotAllowedByListeners`, `curl` → **404**.
+  - Cause: a listener only accepts routes from its own namespace by default (`allowedRoutes: from: Same`). Not attached = no route for that hostname = 404. ReferenceGrant is for the **backend** arrow (route → Service in another namespace); attaching to a Gateway is the **parent** arrow, controlled by the Gateway owner.
+  - Fix: `allowedRoutes.namespaces.from: Selector` with `kubernetes.io/metadata.name In [dev, project1]` on the listener (listing only `project1` would cut off dev's own routes).
+
+* **Quiz 2 Dec: same Gateway/Envoy slips as Tue** (2 Dec)
+  - Symptom: said the 404 happened "because there was no port-forwarding"; named Gateway API owners as "gateway developers / the cluster".
+  - Cause: the port-forward was on for both `curl`s; 404 = no route matched, 500 = route matched, backend refused (Envoy answered, nginx never saw it). Owners are people: platform team (GatewayClass), cluster operator (Gateway), app team (HTTPRoute).
+  - Fix: back on Thursday's quiz.
+
+* **Helm predictions: release stored "in etcd", rollback goes back to revision 1** (3 Dec)
+  - Symptom: my P2/P3 for podinfo.
+  - Cause: Helm keeps each revision as a Secret `sh.helm.release.v1.<release>.v<N>` in the release's namespace (etcd underneath). A rollback adds a **new** revision (3, "Rollback to 1").
+  - Fix: `kubectl get secret -n <ns>`; `helm history`. Rollback = `git revert`, not `git reset`.
+
+* **`helm install` over hand-made objects** (4 Dec)
+  - Symptom: `ConfigMap "visit-counter-config" ... exists and cannot be imported into the current release: invalid ownership metadata`.
+  - Cause: Helm only manages objects carrying its marks (`app.kubernetes.io/managed-by: Helm`, `meta.helm.sh/release-name`, `meta.helm.sh/release-namespace`).
+  - Fix: I deleted and reinstalled (downtime: first `curl` empty). No-downtime: add the label + annotations to the existing objects, then `helm install` adopts them.
+
+* **Swapped the two Gateway API permissions, three days running** (1–4 Dec)
+  - Symptom: said parentRefs needs a grant and backendRefs needs "a hostname".
+  - Cause: I'd only read about it. Fixed by breaking both on purpose (Drill 1).
+  - Fix: Gateway = bouncer (`allowedRoutes`, on the Gateway); ReferenceGrant = permission slip for **another namespace's Service**, kept in that Service's namespace. Same-namespace Service needs nothing.
+
+* **Compose → Kubernetes slips** (4 Dec exercise)
+  - Symptom: `readOnlyRootFileSystem` (capital S), `capabilities: ALL` (no `drop:`), `limits [256]mem`, volumes with only a name, `envForm`, `"CMD"` in an exec probe.
+  - Cause: field names I'd only copied; keys are case-sensitive; Kubernetes `m` = milli (`256m` memory = 0.256 bytes); a volume needs `volumes` (what) **and** `volumeMounts` (where); `CMD` is Docker syntax.
+  - Fix: look fields up with `kubectl explain pod.spec.containers.securityContext` etc.; memory in `Mi`/`Gi`.
+
+* **Typo'd hostname looked like a broken Gateway** (4 Dec)
+  - Symptom: still 404 after restoring `allowedRoutes`.
+  - Cause: `counter.loab.local`: a typo is just "no route matched".
+  - Fix: check the route's `Accepted` condition before trusting a 404; copy hostnames.
 
 ## README
 
