@@ -7,7 +7,11 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 ### Week 10 (7–11 Dec)
 
 - Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed). (4 Dec) Laptop not wiped yet: check before wiping.
-- Uninstall the podinfo release (3 Dec): `helm uninstall demo -n helm-demo`, then `kubectl delete ns helm-demo`.
+- `/metrics` is public (8 Dec): the HTTPRoute sends every path, so anyone can read `counter.lab.local/metrics`. Options: an HTTPRoute rule that only matches `/` and `/health`, or serve metrics on a second port only the ServiceMonitor uses. Decide Wed.
+- `_created` series (8 Dec): prometheus_client adds a `_created` gauge per series. Keep or turn off (`PROMETHEUS_DISABLE_CREATED_SERIES=True`)?
+- 4 down targets on kind (8 Dec): controller-manager, scheduler, etcd, kube-proxy listen on `127.0.0.1`. Either turn those off in the chart values or change kind's bind addresses. Fine to leave for the lab; say so in the Project 3 README.
+- Gunicorn and prometheus_client (8 Dec): the app runs the Flask dev server (one process). With several gunicorn workers each worker has its own counters; needs multiprocess mode. Only if I move to gunicorn.
+- HashiCorp CI breach (8 Dec, happened 5 Dec): don't `terraform init -upgrade` in Project 2 until HashiCorp confirms keys are rotated; check `.terraform.lock.hcl` is committed.
 
 ### Weeks 11–12 polish: Project 1 and CI
 
@@ -112,6 +116,8 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ## Answered
 
+- Uninstall podinfo (3 Dec → 7 Dec): `helm uninstall demo -n helm-demo` + namespace deleted before installing kube-prometheus-stack.
+- `redisHost` only in `--set` (4 Dec → 8 Dec): moved into the chart's `values.yaml`. A plain `helm upgrade` resets user-supplied values to the chart's defaults. The short name `redis` also works, because DNS tries the pod's own namespace first (`search project1.svc.cluster.local` in `/etc/resolv.conf`).
 - Shallow vs deep healthchecks (27 Oct → Fri 27 Nov): tested on a clean clone of Project 1. Redis stopped → `/health` (shallow) still 200 and the container stayed `healthy`, while `curl /` hung. In Kubernetes: **liveness shallow** (a failed liveness restarts the container, which can't fix Redis → restart storm), **readiness may be deep** (a failed readiness takes the pod out of the Service until Redis is back).
 - `/health` must not count visits (27 Oct → Fri 27 Nov): the healthcheck runs every 10 s; pointing it at `/` would add a visit each time. `/health` returns `("Working fine", 200)` without touching Redis, and `test_app.py` checks exactly that.
 - `terraform plan -out` (11 Nov → used from 19 Nov): `plan -out=tfplan`, review, `apply tfplan` with no prompt. A plan is tied to the state it was made from (stale plan → re-plan).
