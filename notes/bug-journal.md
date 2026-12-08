@@ -107,6 +107,16 @@ Format: symptom, cause, fix.
   - Cause: `(3, 4)` is a tuple, which can't be changed once made. I thought it was a list.
   - Fix: build a new tuple, or use a list (`[3, 4]`) if it has to change.
 
+* **`time.perf_counter` without `()`** (8 Dec)
+  - Symptom: my `before_request` hook had `g.start = time.perf_counter`.
+  - Cause: without `()` the name is the function itself, so `perf_counter() - g.start` is "number minus function" → `TypeError` → 500 on every request.
+  - Fix: `g.start = time.perf_counter()`. Also: "counter" in `perf_counter` is a clock, not a Prometheus `Counter`.
+
+* **Forgot to import `request`** (8 Dec)
+  - Symptom: new pod `0/1`, `RESTARTS 4`, probes failing with 500, `/metrics` missing.
+  - Cause: `request.path` in `record()` with `from flask import Flask, g, Response` → `NameError`. The hook runs on every request, so `/health` broke too.
+  - Fix: add `request` to the import. Find it with `kubectl logs <pod> --previous`. A hook on every request takes the health check down with it.
+
 ## Git
 
 * **`origin/main` didn't move when I committed**
@@ -247,6 +257,21 @@ Format: symptom, cause, fix.
   - Symptom: after `desktop-setup.sh`, Docker failed to start. iptables couldn't make the `nat` `PREROUTING` chain.
   - Cause: the update installed new kernels and removed the module folder of the kernel that was **still running** (7.2.2). `/usr/lib/modules` only had `6.18.60-3-cachyos-lts` and `7.3.5-2-cachyos`. Each kernel version has its own folder, and the running kernel can only load modules from `/usr/lib/modules/$(uname -r)`, so the netfilter/NAT modules Docker needs couldn't load.
   - Fix: reboot into the new kernel. Before Docker or kind work after an update: `uname -r` must appear in `ls /usr/lib/modules` (25 Nov: `7.3.5-2-cachyos`, OK). Add that check to `desktop-setup.sh` (parking lot).
+
+* **6 Trivy HIGH were one fix** (7 Dec)
+  - Symptom: 6 rows for `libssl3t64`, `openssl`, `openssl-provider-legacy`.
+  - Cause: 2 CVEs × 3 packages from one OpenSSL source; `python:3.12-slim` still had 3.5.9.
+  - Fix: check the base first (`docker run --rm python:3.12-slim dpkg-query -W libssl3t64`). Fixed there → rebuild with `--pull`. Not yet → `apt-get install -y --only-upgrade ...` in the final stage before `USER`. Commit first (tag = SHA), build with `--no-cache`.
+
+* **`--pull` alone can still ship the old package** (7 Dec)
+  - Symptom: (avoided) a security rebuild that changes nothing.
+  - Cause: if the base image didn't change and the `RUN apt-get` line is the same text, Docker reuses the cached layer.
+  - Fix: `--no-cache` for security rebuilds.
+
+* **`sudo: kind: command not found`** (8 Dec)
+  - Symptom: `sudo kind load ...` failed, while plain `kind load` said the image wasn't present locally.
+  - Cause: Docker needs sudo, so kind does too; but sudo uses its own `secure_path`, not my PATH.
+  - Fix: `sudo (command -v kind) load docker-image <img> --name lab` (fish runs `( )` first).
 
 ## CI (GitHub Actions)
 
@@ -989,6 +1014,21 @@ Format: symptom, cause, fix.
   - Symptom: still 404 after restoring `allowedRoutes`.
   - Cause: `counter.loab.local`: a typo is just "no route matched".
   - Fix: check the route's `Accepted` condition before trusting a 404; copy hostnames.
+
+* **Empty `curl` was a dead port-forward, not the app** (8 Dec)
+  - Symptom: `curl -si ... :8888/metrics` printed nothing, even after a successful rollout. I suspected the ReferenceGrant.
+  - Cause: the port-forward to Envoy had stopped. No status line at all = nothing listening; Envoy would have answered 404/500.
+  - Fix: `curl -v` first (Connection refused?), test the app directly with `kubectl exec`, restart the port-forward.
+
+* **Confused namespace `project1` with release `vc`** (8 Dec quiz)
+  - Symptom: said `helm get values vc` shows nothing because "project1 wasn't made with Helm".
+  - Cause: Redis in `project1` is hand-made, but the app in it is the Helm release `vc`.
+  - Fix: `helm list -n <ns>` shows which releases live in a namespace.
+
+* **Predicted a deleted pod raises the restart count** (8 Dec)
+  - Symptom: `kube_pod_container_status_restarts_total` stayed 0 after deleting a pod.
+  - Cause: it counts container restarts **inside one pod**; a deleted pod is replaced by a new pod = a new series at 0.
+  - Fix: restart loops show up as RESTARTS climbing on the same pod name (as my broken `/metrics` pod did).
 
 ## README
 
