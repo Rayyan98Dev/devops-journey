@@ -7,7 +7,10 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 ### Week 10 (7–11 Dec)
 
 - Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed). (4 Dec) Laptop not wiped yet: check before wiping.
-- `/metrics` is public (8 Dec): the HTTPRoute sends every path, so anyone can read `counter.lab.local/metrics`. Options: an HTTPRoute rule that only matches `/` and `/health`, or serve metrics on a second port only the ServiceMonitor uses. Decide Wed.
+- Grafana dashboard as code (9 Dec → Thu): build 3 panels in the UI (requests/s by path, p95 latency, restarts), export the JSON, ship it as a ConfigMap labelled `grafana_dashboard: "1"` in the chart.
+- Error-rate alert (9 Dec → Thu): `sum(rate(visit_counter_requests_total{status=~"5.."}[5m])) / sum(rate(visit_counter_requests_total[5m])) > 0.05` for 5m. With Redis down, `/` was 100% 500s while `up` stayed 1.
+- Smaller histogram buckets (9 Dec): p95 came out as exactly 0.95 × 0.005 = 4.75 ms because every request fell in the first default bucket. Add `buckets=[0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]`.
+- CPU request too high (9 Dec): the app requests `cpu: 50m` and uses about 0.4m. Lower it (for example 10m) in the Project 3 polish; on a real cluster the scheduler reserves what you request.
 - `_created` series (8 Dec): prometheus_client adds a `_created` gauge per series. Keep or turn off (`PROMETHEUS_DISABLE_CREATED_SERIES=True`)?
 - 4 down targets on kind (8 Dec): controller-manager, scheduler, etcd, kube-proxy listen on `127.0.0.1`. Either turn those off in the chart values or change kind's bind addresses. Fine to leave for the lab; say so in the Project 3 README.
 - Gunicorn and prometheus_client (8 Dec): the app runs the Flask dev server (one process). With several gunicorn workers each worker has its own counters; needs multiprocess mode. Only if I move to gunicorn.
@@ -116,6 +119,7 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ## Answered
 
+- `/metrics` public (8 Dec → 9 Dec): the HTTPRoute now matches only `/` and `/health` (`type: Exact`), so `/metrics` gets a 404 from Envoy. Prometheus doesn't care: it scrapes pod IPs directly, never through Envoy.
 - Uninstall podinfo (3 Dec → 7 Dec): `helm uninstall demo -n helm-demo` + namespace deleted before installing kube-prometheus-stack.
 - `redisHost` only in `--set` (4 Dec → 8 Dec): moved into the chart's `values.yaml`. A plain `helm upgrade` resets user-supplied values to the chart's defaults. The short name `redis` also works, because DNS tries the pod's own namespace first (`search project1.svc.cluster.local` in `/etc/resolv.conf`).
 - Shallow vs deep healthchecks (27 Oct → Fri 27 Nov): tested on a clean clone of Project 1. Redis stopped → `/health` (shallow) still 200 and the container stayed `healthy`, while `curl /` hung. In Kubernetes: **liveness shallow** (a failed liveness restarts the container, which can't fix Redis → restart storm), **readiness may be deep** (a failed readiness takes the pod out of the Service until Redis is back).
