@@ -1030,6 +1030,21 @@ Format: symptom, cause, fix.
   - Cause: it counts container restarts **inside one pod**; a deleted pod is replaced by a new pod = a new series at 0.
   - Fix: restart loops show up as RESTARTS climbing on the same pod name (as my broken `/metrics` pod did).
 
+* **ServiceMonitor matched the Service's selector, not its labels** (9 Dec)
+  - Symptom: wrote `matchLabels: app: visit-counter` and `port: 80`; my Service only had `app.kubernetes.io/managed-by=Helm` and an unnamed port. Then tried `operated-prometheus: true` (a label on Prometheus's own Service).
+  - Cause: `spec.selector` picks **pods**; a ServiceMonitor reads the Service's **`metadata.labels`**, and `endpoints.port` takes the port's **name**.
+  - Fix: added `labels: app: visit-counter` and `ports: - name: http` to the Service; ServiceMonitor `matchLabels: app: visit-counter`, `port: http`. Check with `kubectl get svc --show-labels`.
+
+* **A stray `-` split one HTTPRoute rule into two** (9 Dec)
+  - Symptom: after the upgrade `/` gave 500 and `/metrics` gave 200: the opposite of what I wanted.
+  - Cause: `- backendRefs:` started a second list item: rule 1 had matches but no backend (500), rule 2 had a backend but no matches (= every path). Also `type`/`value` weren't indented under `path:`.
+  - Fix: keys of one list item start at the same column as the first key after the dash. Check with `helm template ... | grep -A16 "kind: HTTPRoute"` before upgrading. When users are hit, `helm rollback` first, debug second.
+
+* **"Where are my alert rules?"** (9 Dec)
+  - Symptom: the PrometheusRule existed but wasn't on `/alerts`; later only 2 of 3 rules showed.
+  - Cause: the operator + Prometheus reload takes a minute or two; and the page filter matches rule **names**, so `visit` hid `RedisDown`.
+  - Fix: wait and refresh (the pages don't auto-update); clear the filter. Chain to check: `kubectl get prometheusrule` → rulefiles ConfigMap → `/alerts`.
+
 ## README
 
 * **README says the plan goes into every PR** (24 Nov read-through)
