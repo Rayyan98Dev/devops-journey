@@ -7,7 +7,9 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 ### Week 10 (7–11 Dec)
 
 - Odd directory modes in `lab` (25 Nov): on the desktop, `lab` was `rw-r--r--` and `lab/terraform` was `--x--x--x` (fixed with `chmod -R u+rwX,go+rX,go-w`). Run `ls -ld ~/dev/lab ~/dev/lab/terraform` on the laptop: same modes = old `chmod` experiments, not the USB. Also: the `.sh` files have no `x` (I run them with `bash`); add `u+x` only to the ones I run as `./script`. (30 Nov) Do it before the laptop is wiped (step C passed, so the wipe is now allowed). (4 Dec) Laptop not wiped yet: check before wiping.
-- Grafana dashboard as code (9 Dec → Thu): build 3 panels in the UI (requests/s by path, p95 latency, restarts), export the JSON, ship it as a ConfigMap labelled `grafana_dashboard: "1"` in the chart.
+- Project 3 repo + CI (10 Dec → Fri): build, push to GHCR, `helm lint`, kind inside GitHub Actions smoke test. Decide CD (Argo CD vs manual `helm upgrade`) and plan Week 11 on Friday too.
+- Try deleting the provisioned dashboard in the Grafana UI (10 Dec, prediction a not checked): Grafana should refuse or the sidecar should restore it.
+- Dashboard polish (10 Dec): an error-rate panel; `/` disappears from Requests/s when idle (fine, but note it in the README); stacked shading can mislead, consider turning stacking off.
 - Error-rate alert (9 Dec → Thu): `sum(rate(visit_counter_requests_total{status=~"5.."}[5m])) / sum(rate(visit_counter_requests_total[5m])) > 0.05` for 5m. With Redis down, `/` was 100% 500s while `up` stayed 1.
 - Smaller histogram buckets (9 Dec): p95 came out as exactly 0.95 × 0.005 = 4.75 ms because every request fell in the first default bucket. Add `buckets=[0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1]`.
 - CPU request too high (9 Dec): the app requests `cpu: 50m` and uses about 0.4m. Lower it (for example 10m) in the Project 3 polish; on a real cluster the scheduler reserves what you request.
@@ -119,6 +121,7 @@ One line per tangent. Sorted on Fri 27 Nov by when it comes up. Friday review da
 
 ## Answered
 
+- Grafana dashboard as code (9 Dec → 10 Dec): 3 panels built in the UI, exported as JSON to `charts/visit-counter/dashboards/visit-counter.json`, shipped by `templates/dashboard.yaml` (ConfigMap, label `grafana_dashboard: "1"`, `.Files.Get ... | indent 4`). The sidecar (`NAMESPACE=ALL`) loads it.
 - `/metrics` public (8 Dec → 9 Dec): the HTTPRoute now matches only `/` and `/health` (`type: Exact`), so `/metrics` gets a 404 from Envoy. Prometheus doesn't care: it scrapes pod IPs directly, never through Envoy.
 - Uninstall podinfo (3 Dec → 7 Dec): `helm uninstall demo -n helm-demo` + namespace deleted before installing kube-prometheus-stack.
 - `redisHost` only in `--set` (4 Dec → 8 Dec): moved into the chart's `values.yaml`. A plain `helm upgrade` resets user-supplied values to the chart's defaults. The short name `redis` also works, because DNS tries the pod's own namespace first (`search project1.svc.cluster.local` in `/etc/resolv.conf`).

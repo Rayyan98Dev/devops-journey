@@ -55,6 +55,16 @@ Format: symptom, cause, fix.
   - Fix: `sed -E 's/[0-9]{12}/<account>/g'` (`-E` extended regex, `[0-9]{12}` exactly 12 digits, `g` every match on the line).
   - (1 Dec quiz) Shape finally right, but wrote `[0-1]`, which only matches the digits 0 and 1, so a real account number would get through. It's `[0-9]`.
 
+* **fish: `Expected a variable name after this $`** (10 Dec)
+  - Symptom: `grep -E "name: (LABEL|NAMESPACE)$"` failed in fish.
+  - Cause: inside **double** quotes fish still expands `$`. The `$` was meant for grep ("end of line").
+  - Fix: single quotes: `grep -E 'name: (LABEL|NAMESPACE)$'`. Single = literal, double = fish expands `$`.
+
+* **A file called `--description` appeared in `~/dev/lab/k8s`** (found 10 Dec)
+  - Symptom: an empty file named `--description`.
+  - Cause: a `helm upgrade ... --description` command broke across two lines, so the shell treated it as a file name (most likely via a redirect or a pasted line break).
+  - Fix: keep long commands on one line; remove such files with `rm -- --description` (`--` = "no more options, only names").
+
 ## Python
 
 * **Thought `boto3...Table(...)` creates a table** (23 Nov review)
